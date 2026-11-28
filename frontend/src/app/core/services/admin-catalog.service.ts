@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_URL } from '../api.config';
-import { PaginatedResponse, SizeOption } from './catalog.service';
+import { PaginatedResponse, Seccion, SizeOption } from './catalog.service';
 
 export interface AdminCategory {
   id: number;
@@ -22,8 +22,6 @@ export interface AdminVariant {
   id?: number;
   talla: SizeOption;
   color: string;
-  color_hex: string;
-  sku?: string;
   stock: number;
 }
 
@@ -44,6 +42,8 @@ export interface AdminProduct {
   categoria: number;
   categoria_nombre: string;
   categoria_slug: string;
+  seccion: Seccion | null;
+  seccion_display?: string | null;
   precio_base: string | number;
   porcentaje_iva: number;
   precio_con_iva?: number;
@@ -67,6 +67,7 @@ export interface AdminProductPayload {
   nombre: string;
   descripcion: string;
   categoria: number;
+  seccion: Seccion;
   precio_base: number;
   porcentaje_iva: number;
   activo: boolean;

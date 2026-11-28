@@ -19,6 +19,12 @@ export class CartComponent implements OnInit {
 
   readonly cart = this.cartService.cart;
   readonly loading = signal(false);
+  /** Ítems cuya imagen no cargó: se muestra la miniatura neutra. */
+  readonly brokenImages = signal<ReadonlySet<number>>(new Set());
+
+  markImageBroken(itemId: number): void {
+    this.brokenImages.update((prev) => new Set(prev).add(itemId));
+  }
   readonly updatingItemId = signal<number | null>(null);
   readonly applyingCoupon = signal(false);
 

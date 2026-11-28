@@ -16,10 +16,20 @@ class Category(models.Model):
 
 
 class Product(models.Model):
+    class Seccion(models.TextChoices):
+        MUJER = "MUJER", "Mujer"
+        HOMBRE = "HOMBRE", "Hombre"
+        NINOS = "NINOS", "Niños"
+
     nombre = models.CharField(max_length=180, db_index=True)
     descripcion = models.TextField(blank=True)
     categoria = models.ForeignKey(
         Category, on_delete=models.PROTECT, related_name="productos"
+    )
+    # Sección (Mujer/Hombre/Niños), independiente de la categoría.
+    # Nullable: los productos anteriores quedan "sin sección" hasta editarlos.
+    seccion = models.CharField(
+        max_length=10, choices=Seccion.choices, null=True, blank=True, db_index=True
     )
     precio_base = models.DecimalField(max_digits=12, decimal_places=0, db_index=True)
     porcentaje_iva = models.PositiveSmallIntegerField(default=19)
@@ -77,7 +87,7 @@ class ProductImage(models.Model):
         if self.imagen:
             raw_url = self.imagen.url
             return request.build_absolute_uri(raw_url) if request else raw_url
-        return self.url or "#CBD5E1"
+        return self.url or ""
 
     def __str__(self):
         return f"Imagen {self.orden} de {self.producto.nombre}"

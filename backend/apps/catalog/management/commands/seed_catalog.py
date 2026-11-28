@@ -1,8 +1,8 @@
-from datetime import timedelta, timedelta
+from datetime import timedelta
 from django.utils import timezone
 from apps.coupons.models import Coupon
 from django.core.management.base import BaseCommand
-from apps.catalog.models import Category, Product, ProductImage, ProductVariant
+from apps.catalog.models import Category, Product, ProductVariant
 
 
 class Command(BaseCommand):
@@ -25,92 +25,92 @@ class Command(BaseCommand):
         productos_data = [
             {
                 "nombre": "Camisa lino manga larga",
+                "seccion": Product.Seccion.HOMBRE,
                 "descripcion": "Camisa fresca en lino colombiano, corte regular ideal para clima cálido o templado.",
                 "categoria": "camisas",
                 "precio_base": 75000,  # base sin IVA
-                "bg": "#CBD5E1",
-                "colores": [("Azul", "#1D4ED8"), ("Blanco", "#FFFFFF")],
+                "colores": ["Azul", "Blanco"],
                 "tallas": ["S", "M", "L", "XL"],
             },
             {
                 "nombre": "Vestido floral midi",
+                "seccion": Product.Seccion.MUJER,
                 "descripcion": "Vestido corte midi con caída fluida y estampado de temporada.",
                 "categoria": "vestidos",
                 "precio_base": 109000,  # base sin IVA
-                "bg": "#FDE68A",
-                "colores": [("Ámbar", "#F59E0B"), ("Blanco", "#FFFFFF")],
+                "colores": ["Ámbar", "Blanco"],
                 "tallas": ["XS", "S", "M", "L"],
             },
             {
                 "nombre": "Jean slim fit",
+                "seccion": Product.Seccion.MUJER,
                 "descripcion": "Denim elástico de alta resistencia con lavado clásico hecho en Colombia.",
                 "categoria": "jeans",
                 "precio_base": 100000,  # base sin IVA
-                "bg": "#BFDBFE",
-                "colores": [("Azul", "#1D4ED8"), ("Negro", "#111827")],
+                "colores": ["Azul", "Negro"],
                 "tallas": ["S", "M", "L", "XL"],
             },
             {
                 "nombre": "Chaqueta bomber",
+                "seccion": Product.Seccion.HOMBRE,
                 "descripcion": "Chaqueta liviana impermeable con cierre metálico y bolsillos laterales.",
                 "categoria": "chaquetas",
                 "precio_base": 134000,  # base sin IVA
-                "bg": "#E5E7EB",
-                "colores": [("Negro", "#111827"), ("Azul", "#1D4ED8")],
+                "colores": ["Negro", "Azul"],
                 "tallas": ["S", "M", "L", "XL"],
             },
             {
                 "nombre": "Blusa satinada",
+                "seccion": Product.Seccion.MUJER,
                 "descripcion": "Blusa elegante de tacto suave, perfecta para oficina o eventos casuales.",
                 "categoria": "camisas",
                 "precio_base": 63000,  # base sin IVA
-                "bg": "#FCD34D",
-                "colores": [("Ámbar", "#F59E0B"), ("Blanco", "#FFFFFF")],
+                "colores": ["Ámbar", "Blanco"],
                 "tallas": ["XS", "S", "M", "L", "XL"],
             },
             {
                 "nombre": "Pantalón cargo",
+                "seccion": Product.Seccion.HOMBRE,
                 "descripcion": "Pantalón en dril suave con bolsillos utilitarios y ajuste cómodo.",
                 "categoria": "jeans",
                 "precio_base": 84000,  # base sin IVA
-                "bg": "#93C5FD",
-                "colores": [("Azul", "#1D4ED8"), ("Negro", "#111827")],
+                "colores": ["Azul", "Negro"],
                 "tallas": ["S", "M", "L", "XL"],
             },
             {
                 "nombre": "Camiseta básica",
+                "seccion": Product.Seccion.NINOS,
                 "descripcion": "Camiseta 100% algodón peruano peinado, cuello redondo reforzado.",
                 "categoria": "camisas",
                 "precio_base": 34000,  # base sin IVA
-                "bg": "#D1D5DB",
-                "colores": [("Blanco", "#FFFFFF"), ("Negro", "#111827"), ("Azul", "#1D4ED8")],
+                "colores": ["Blanco", "Negro", "Azul"],
                 "tallas": ["XS", "S", "M", "L", "XL"],
             },
             {
                 "nombre": "Falda plisada",
+                "seccion": Product.Seccion.MUJER,
                 "descripcion": "Falda midi plisada de tiro alto con cintura elástica cómoda.",
                 "categoria": "vestidos",
                 "precio_base": 71000,  # base sin IVA
-                "bg": "#FDE68A",
-                "colores": [("Ámbar", "#F59E0B"), ("Negro", "#111827")],
+                "colores": ["Ámbar", "Negro"],
                 "tallas": ["XS", "S", "M", "L"],
             },
             {
                 "nombre": "Chaqueta denim clásica",
+                "seccion": Product.Seccion.NINOS,
                 "descripcion": "Chaqueta en mezclilla gruesa para combinar en cualquier ocasión.",
                 "categoria": "chaquetas",
                 "precio_base": 126000,  # base sin IVA
-                "bg": "#BFDBFE",
-                "colores": [("Azul", "#1D4ED8")],
+                "colores": ["Azul"],
                 "tallas": ["S", "M", "L"],
             },
             {
                 "nombre": "Camisa oxford oversize",
+                "seccion": Product.Seccion.HOMBRE,
                 "descripcion": "Corte relajado en tejido oxford transpirable.",
                 "categoria": "camisas",
                 "precio_base": 80000,  # base sin IVA
-                "bg": "#E5E7EB",
-                "colores": [("Blanco", "#FFFFFF"), ("Azul", "#1D4ED8")],
+                "colores": ["Blanco", "Azul"],
                 "tallas": ["XS", "S", "M", "L"],
             },
         ]
@@ -121,17 +121,14 @@ class Command(BaseCommand):
                 defaults={
                     "descripcion": item["descripcion"],
                     "categoria": cat_map[item["categoria"]],
+                    "seccion": item["seccion"],
                     "precio_base": item["precio_base"],
                     "porcentaje_iva": 19,
                     "activo": True,
                 },
             )
-            ProductImage.objects.update_or_create(
-                producto=prod,
-                orden=0,
-                defaults={"url": item["bg"]},
-            )
-            for color_nombre, color_hex in item["colores"]:
+            # Sin imágenes de prueba: el catálogo muestra el marcador "CLICKMODA".
+            for color_nombre in item["colores"]:
                 for talla in item["tallas"]:
                     sku = f"CM-{idx:02d}-{color_nombre[:2].upper()}-{talla}"
                     ProductVariant.objects.update_or_create(
@@ -140,7 +137,6 @@ class Command(BaseCommand):
                             "producto": prod,
                             "talla": talla,
                             "color": color_nombre,
-                            "color_hex": color_hex,
                             "stock": 10,
                         },
                     )

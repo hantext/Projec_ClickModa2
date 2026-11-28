@@ -10,7 +10,6 @@ class CartItemSerializer(serializers.ModelSerializer):
     nombre_producto = serializers.CharField(source="variante.producto.nombre", read_only=True)
     talla = serializers.CharField(source="variante.talla", read_only=True)
     color = serializers.CharField(source="variante.color", read_only=True)
-    color_hex = serializers.CharField(source="variante.color_hex", read_only=True)
     # precio_unitario = precio BASE (sin IVA); el cliente ve precio_unitario_con_iva
     precio_unitario = serializers.DecimalField(
         source="variante.producto.precio_base",
@@ -39,7 +38,6 @@ class CartItemSerializer(serializers.ModelSerializer):
             "nombre_producto",
             "talla",
             "color",
-            "color_hex",
             "precio_unitario",
             "porcentaje_iva",
             "precio_unitario_con_iva",

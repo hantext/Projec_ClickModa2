@@ -13,7 +13,7 @@ class CategorySerializer(serializers.ModelSerializer):
 class ProductVariantSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductVariant
-        fields = ("id", "talla", "color", "color_hex", "sku", "stock")
+        fields = ("id", "talla", "color", "stock")
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -39,6 +39,7 @@ class ProductSerializer(serializers.ModelSerializer):
     tallas_disponibles = serializers.SerializerMethodField()
     stock_total = serializers.SerializerMethodField()
     precio_con_iva = serializers.SerializerMethodField()
+    seccion_display = serializers.CharField(source="get_seccion_display", read_only=True, default=None)
 
     class Meta:
         model = Product
@@ -49,6 +50,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "categoria",
             "categoria_nombre",
             "categoria_slug",
+            "seccion",
+            "seccion_display",
             "precio_base",
             "porcentaje_iva",
             "precio_con_iva",

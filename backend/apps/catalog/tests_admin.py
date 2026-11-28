@@ -198,12 +198,13 @@ class AdminCatalogAPITests(APITestCase):
             "nombre": "Camisa Oxford",
             "descripcion": "Tela fresca 100% algodón",
             "categoria": self.cat_camisas.pk,
+            "seccion": "HOMBRE",
             "precio_base": 95000,
             "porcentaje_iva": 19,
             "activo": True,
             "variantes": [
-                {"talla": "M", "color": "Azul", "color_hex": "#1D4ED8", "stock": 5},
-                {"talla": "L", "color": "Blanco", "color_hex": "#FFFFFF", "stock": 0},
+                {"talla": "M", "color": "Azul", "stock": 5},
+                {"talla": "L", "color": "Blanco", "stock": 0},
             ],
             "imagenes": [
                 {"url": "https://cdn.clickmoda.com/oxford-1.jpg", "orden": 0},
@@ -218,7 +219,16 @@ class AdminCatalogAPITests(APITestCase):
         self.assertEqual(create_resp.data["stock_total"], 5)
         self.assertEqual(create_resp.data["tallas_disponibles"], ["M"])
         self.assertEqual(len(create_resp.data["variantes"]), 2)
-        self.assertTrue(create_resp.data["variantes"][0]["sku"])
+        # sku y color_hex ya no viajan en la API; el SKU se autogenera en la BD
+        self.assertNotIn("sku", create_resp.data["variantes"][0])
+        self.assertNotIn("color_hex", create_resp.data["variantes"][0])
+        self.assertEqual(create_resp.data["seccion"], "HOMBRE")
+        skus = list(
+            ProductVariant.objects.filter(producto_id=prod_activo_id).values_list("sku", flat=True)
+        )
+        self.assertEqual(len(skus), 2)
+        self.assertTrue(all(skus))
+        self.assertEqual(len(set(skus)), 2)
 
         # Rechazar variantes duplicadas (talla, color)
         dup_var_resp = self.client.post(
@@ -226,6 +236,7 @@ class AdminCatalogAPITests(APITestCase):
             {
                 "nombre": "Camisa Duplicada",
                 "categoria": self.cat_camisas.pk,
+                "seccion": "HOMBRE",
                 "precio_base": 50000,
                 "variantes": [
                     {"talla": "M", "color": "Negro", "stock": 2},
@@ -235,6 +246,7 @@ class AdminCatalogAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(dup_var_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("variantes", dup_var_resp.data)
 
         # Producto agotado (activo=True, stock=0)
         prod_agotado = Product.objects.create(
@@ -387,6 +399,7 @@ class AdminCatalogAPITests(APITestCase):
         product = Product.objects.create(
             nombre="Pantalón Drill",
             categoria=self.cat_jeans,
+            seccion=Product.Seccion.HOMBRE,
             precio_base=Decimal("99900"),
             activo=True,
         )
@@ -429,6 +442,7 @@ class AdminCatalogAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(patch_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("variantes", patch_resp.data)
         self.assertTrue(ProductVariant.objects.filter(pk=variant.pk).exists())
 
         # DELETE producto con OrderItem -> desactiva y responde 200 OK

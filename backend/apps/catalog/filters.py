@@ -44,6 +44,7 @@ class PrecioClienteOrderingFilter(OrderingFilter):
 
 
 class ProductFilter(django_filters.FilterSet):
+    seccion = django_filters.CharFilter(method="filter_seccion")
     category = django_filters.CharFilter(method="filter_category")
     size = django_filters.CharFilter(field_name="variantes__talla", lookup_expr="iexact")
     color = django_filters.CharFilter(field_name="variantes__color", lookup_expr="iexact")
@@ -53,7 +54,15 @@ class ProductFilter(django_filters.FilterSet):
 
     class Meta:
         model = Product
-        fields = ["category", "size", "color", "min_price", "max_price"]
+        fields = ["seccion", "category", "size", "color", "min_price", "max_price"]
+
+    def filter_seccion(self, queryset, name, value):
+        valor = (value or "").strip().upper()
+        if not valor:
+            return queryset
+        if valor not in Product.Seccion.values:
+            return queryset.none()
+        return queryset.filter(seccion=valor)
 
     def filter_category(self, queryset, name, value):
         slugs = [s.strip() for s in value.split(",") if s.strip()]

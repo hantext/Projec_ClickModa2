@@ -5,6 +5,11 @@ import { API_URL } from '../api.config';
 
 export type SizeOption = 'XS' | 'S' | 'M' | 'L' | 'XL';
 
+/** Sección del producto (independiente de la categoría). */
+export type Seccion = 'MUJER' | 'HOMBRE' | 'NINOS';
+/** Valor del query param ?seccion= en la URL y en el API. */
+export type SeccionParam = 'mujer' | 'hombre' | 'ninos';
+
 export interface Category {
   id: number;
   nombre: string;
@@ -16,8 +21,6 @@ export interface ProductVariant {
   id: number;
   talla: SizeOption;
   color: string;
-  color_hex: string;
-  sku: string;
   stock: number;
 }
 
@@ -34,6 +37,8 @@ export interface Product {
   categoria: number;
   categoria_nombre: string;
   categoria_slug: string;
+  seccion: Seccion | null;
+  seccion_display: string | null;
   precio_base: string | number;
   porcentaje_iva: number;
   /** Precio que ve el cliente (precio base + IVA). */
@@ -54,6 +59,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface CatalogFilters {
+  seccion?: SeccionParam | '';
   categories?: string[];
   size?: string;
   color?: string;
@@ -75,6 +81,9 @@ export class CatalogService {
   getProducts(filters: CatalogFilters): Observable<PaginatedResponse<Product>> {
     let params = new HttpParams();
 
+    if (filters.seccion) {
+      params = params.set('seccion', filters.seccion);
+    }
     if (filters.categories?.length) {
       params = params.set('category', filters.categories.join(','));
     }

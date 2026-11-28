@@ -1,15 +1,21 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { API_URL } from '../../../core/api.config';
 import { AuthService } from '../../../core/services/auth.service';
 import {
   CatalogService,
   Category,
   Product,
+  SeccionParam,
   SizeOption,
 } from '../../../core/services/catalog.service';
 import { CartService } from '../../../core/services/cart.service';
+
+const API_ORIGIN = API_URL.replace(/\/api\/v1\/?$/, '');
+const SECCIONES_VALIDAS: readonly SeccionParam[] = ['mujer', 'hombre', 'ninos'];
 
 interface ColorOption {
   name: string;
@@ -25,6 +31,23 @@ interface ColorOption {
 export class CatalogComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly catalogService = inject(CatalogService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** Sección de la barra superior, leída del query param ?seccion= (sobrevive a recargar). */
+  readonly selectedSection = signal<SeccionParam | ''>('');
+  readonly secciones: { value: SeccionParam; label: string }[] = [
+    { value: 'mujer', label: 'Mujer' },
+    { value: 'hombre', label: 'Hombre' },
+    { value: 'ninos', label: 'Niños' },
+  ];
+
+  /** Filtros de talla/color usados en la última carga (para calcular "Stock: N"). */
+  private readonly appliedSize = signal<SizeOption | ''>('');
+  private readonly appliedColor = signal<string>('');
+
+  /** Productos cuya imagen no cargó: se muestra el marcador CLICKMODA. */
+  readonly brokenImages = signal<ReadonlySet<number>>(new Set());
 
   readonly categories = signal<Category[]>([]);
   readonly products = signal<Product[]>([]);
@@ -67,7 +90,13 @@ export class CatalogComponent implements OnInit {
     this.catalogService.getCategories().subscribe({
       next: (cats) => this.categories.set(cats),
     });
-    this.loadProducts();
+    // La primera emisión hace la carga inicial; cada cambio de ?seccion= recarga desde la página 1.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const raw = (params.get('seccion') ?? '').toLowerCase() as SeccionParam;
+      this.selectedSection.set(SECCIONES_VALIDAS.includes(raw) ? raw : '');
+      this.currentPage.set(1);
+      this.loadProducts();
+    });
   }
 
   toggleCategory(slug: string): void {
@@ -127,8 +156,11 @@ export class CatalogComponent implements OnInit {
 
   loadProducts(): void {
     this.loading.set(true);
+    this.appliedSize.set(this.selectedSize());
+    this.appliedColor.set(this.selectedColor());
     this.catalogService
       .getProducts({
+        seccion: this.selectedSection(),
         categories: this.selectedCategories(),
         size: this.selectedSize(),
         color: this.selectedColor(),
@@ -150,13 +182,17 @@ export class CatalogComponent implements OnInit {
       });
   }
 
+  /** URL de la primera imagen, o null si no existe / no es válida (se muestra "CLICKMODA"). */
   getProductPreviewImage(product: Product): string | null {
+    if (this.brokenImages().has(product.id)) return null;
     const firstImg = product.imagenes?.[0]?.url?.trim();
     if (!firstImg) return null;
+    if (firstImg.startsWith('/media/')) {
+      return `${API_ORIGIN}${firstImg}`;
+    }
     if (
       firstImg.startsWith('http://') ||
       firstImg.startsWith('https://') ||
-      firstImg.startsWith('/media/') ||
       firstImg.startsWith('data:')
     ) {
       return firstImg;
@@ -164,9 +200,23 @@ export class CatalogComponent implements OnInit {
     return null;
   }
 
-  getProductPreviewColor(product: Product): string {
-    const firstImg = product.imagenes?.[0]?.url?.trim();
-    return firstImg && firstImg.startsWith('#') ? firstImg : '#CBD5E1';
+  markImageBroken(productId: number): void {
+    this.brokenImages.update((prev) => new Set(prev).add(productId));
+  }
+
+  /**
+   * Stock que muestra la tarjeta: suma de las variantes visibles según los filtros de
+   * talla/color aplicados; sin esos filtros, el stock total del producto.
+   */
+  stockVisible(product: Product): number {
+    const size = this.appliedSize();
+    const color = this.appliedColor().trim().toLowerCase();
+    if (!size && !color) return product.stock_total;
+    return product.variantes
+      .filter(
+        (v) => (!size || v.talla === size) && (!color || v.color.trim().toLowerCase() === color),
+      )
+      .reduce((acc, v) => acc + v.stock, 0);
   }
 
   formatSizesLabel(sizes: SizeOption[]): string {

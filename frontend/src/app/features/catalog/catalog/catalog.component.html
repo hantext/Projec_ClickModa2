@@ -18,24 +18,18 @@
 
       <nav aria-label="Categorías destacadas" class="hidden md:block">
         <ul class="flex items-center gap-6 text-sm font-medium text-gray-200">
+          @for (sec of secciones; track sec.value) {
           <li>
-            <button type="button" (click)="quickFilterSearch('')"
-              class="cm-nav-link py-1 text-gray-200 hover:text-white cursor-pointer">
-              Mujer
-            </button>
+            <a routerLink="/" [queryParams]="{ seccion: sec.value }"
+              [attr.aria-current]="selectedSection() === sec.value ? 'page' : null"
+              class="cm-nav-link py-1 cursor-pointer"
+              [class]="selectedSection() === sec.value
+                ? 'font-semibold text-white underline decoration-cm-amber decoration-2 underline-offset-8'
+                : 'text-gray-200 hover:text-white'">
+              {{ sec.label }}
+            </a>
           </li>
-          <li>
-            <button type="button" (click)="quickFilterSearch('')"
-              class="cm-nav-link py-1 text-gray-200 hover:text-white cursor-pointer">
-              Hombre
-            </button>
-          </li>
-          <li>
-            <button type="button" (click)="quickFilterSearch('')"
-              class="cm-nav-link py-1 text-gray-200 hover:text-white cursor-pointer">
-              Niños
-            </button>
-          </li>
+          }
           <li>
             <button type="button" (click)="quickOrdering('precio_base')"
               class="cm-nav-link inline-flex items-center gap-1.5 py-1 font-semibold text-cm-amber hover:text-amber-300 cursor-pointer">
@@ -338,10 +332,11 @@
             <div class="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-gray-200/60 bg-slate-100">
               @if (getProductPreviewImage(product); as previewImg) {
               <img [src]="previewImg" [alt]="'Vista previa de ' + product.nombre" loading="lazy"
+                (error)="markImageBroken(product.id)"
                 class="cm-product-media h-full w-full object-cover" />
               } @else {
               <div class="cm-product-media relative flex h-full w-full items-center justify-center"
-                [style.background-color]="getProductPreviewColor(product)" role="img"
+                style="background-color: #cbd5e1" role="img"
                 [attr.aria-label]="'Vista previa de ' + product.nombre">
                 <div class="flex flex-col items-center gap-1.5 rounded-2xl bg-white/85 px-3.5 py-2.5 text-cm-black shadow-xs backdrop-blur-xs">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -407,6 +402,13 @@
                 </div>
                 }
               </div>
+
+              <!-- Stock de las variantes visibles (según filtros de talla/color aplicados) -->
+              @let stock = stockVisible(product);
+              <p class="mt-1.5 text-xs font-medium tabular-nums"
+                [class]="stock === 0 ? 'text-red-700' : 'text-gray-600'">
+                Stock: {{ stock }}
+              </p>
             </div>
           </div>
 

@@ -116,12 +116,9 @@ export class AdminProductsComponent implements OnInit {
     return null;
   }
 
-  getPreviewColor(product: AdminProduct): string {
-    const raw = product.imagenes?.[0]?.url?.trim();
-    if (raw && raw.startsWith('#')) {
-      return raw;
-    }
-    return product.variantes?.[0]?.color_hex || '#CBD5E1';
+  getPreviewColor(_product: AdminProduct): string {
+    // Sin imagen válida: fondo neutro fijo (ya no se usan colores #hex como imagen)
+    return '#CBD5E1';
   }
 
   getStatusClass(estado: AdminProductEstado): string {

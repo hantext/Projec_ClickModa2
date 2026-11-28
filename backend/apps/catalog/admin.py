@@ -20,7 +20,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "categoria", "precio_base", "porcentaje_iva", "activo")
-    list_filter = ("activo", "categoria")
+    list_display = ("nombre", "seccion", "categoria", "precio_base", "porcentaje_iva", "activo")
+    list_filter = ("activo", "seccion", "categoria")
     search_fields = ("nombre", "descripcion")
     inlines = [ProductVariantInline, ProductImageInline]

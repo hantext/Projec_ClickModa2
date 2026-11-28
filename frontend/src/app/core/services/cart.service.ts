@@ -10,7 +10,6 @@ export interface CartItem {
   nombre_producto: string;
   talla: string;
   color: string;
-  color_hex: string;
   /** Precio base (sin IVA). */
   precio_unitario: number;
   porcentaje_iva: number;

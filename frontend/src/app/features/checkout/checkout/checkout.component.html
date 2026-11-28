@@ -16,9 +16,9 @@
 
       <nav aria-label="Categorías principales" class="hidden md:block">
         <ul class="flex items-center gap-6 text-sm font-medium text-gray-200">
-          <li><a routerLink="/" class="hover:text-white">Mujer</a></li>
-          <li><a routerLink="/" class="hover:text-white">Hombre</a></li>
-          <li><a routerLink="/" class="hover:text-white">Niños</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'mujer' }" class="hover:text-white">Mujer</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'hombre' }" class="hover:text-white">Hombre</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'ninos' }" class="hover:text-white">Niños</a></li>
           <li><a routerLink="/" class="hover:text-cm-amber">Ofertas</a></li>
         </ul>
       </nav>

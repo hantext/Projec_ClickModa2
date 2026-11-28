@@ -10,12 +10,7 @@
     <a routerLink="/admin/productos" class="btn-ghost">← Volver a productos</a>
   </header>
 
-  @if (feedbackMessage()) {
-    <div role="status" aria-live="polite" class="alert alert--success">
-      <span>✓ {{ feedbackMessage() }}</span>
-    </div>
-  }
-
+  <!-- Errores de carga o de borrado de imágenes. Los de guardado van junto a los botones. -->
   @if (errorMessage()) {
     <div role="alert" class="alert alert--error">
       <span role="img" aria-label="Error">⚠️</span>
@@ -88,6 +83,28 @@
             @if (isFieldInvalid('categoria')) {
               <p id="pf-categoria-error" class="field-error">
                 <span role="img" aria-label="Error">❌</span> Selecciona una categoría válida.
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="pf-seccion">Sección <span aria-hidden="true">*</span></label>
+            <select
+              id="pf-seccion"
+              name="seccion"
+              formControlName="seccion"
+              required
+              [attr.aria-invalid]="isFieldInvalid('seccion')"
+              [attr.aria-describedby]="isFieldInvalid('seccion') ? 'pf-seccion-error' : null"
+            >
+              <option value="">Selecciona una sección</option>
+              @for (sec of secciones; track sec.value) {
+                <option [value]="sec.value">{{ sec.label }}</option>
+              }
+            </select>
+            @if (isFieldInvalid('seccion')) {
+              <p id="pf-seccion-error" class="field-error">
+                <span role="img" aria-label="Error">❌</span> Selecciona la sección (Mujer, Hombre o Niños).
               </p>
             }
           </div>
@@ -203,41 +220,6 @@
               </div>
 
               <div class="field">
-                <label [for]="'var-hex-' + $index">Color HEX</label>
-                <div class="hex-pair">
-                  <input
-                    type="color"
-                    formControlName="color_hex"
-                    [attr.aria-label]="'Selector de color variante ' + ($index + 1)"
-                    class="color-picker"
-                  />
-                  <input
-                    [id]="'var-hex-' + $index"
-                    type="text"
-                    formControlName="color_hex"
-                    maxlength="7"
-                    autocorrect="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    [attr.aria-invalid]="isVariantFieldInvalid($index, 'color_hex')"
-                  />
-                </div>
-              </div>
-
-              <div class="field">
-                <label [for]="'var-sku-' + $index">SKU (opcional)</label>
-                <input
-                  [id]="'var-sku-' + $index"
-                  type="text"
-                  formControlName="sku"
-                  placeholder="Autogenerado si vacío"
-                  autocorrect="off"
-                  autocapitalize="characters"
-                  spellcheck="false"
-                />
-              </div>
-
-              <div class="field">
                 <label [for]="'var-stock-' + $index">Stock <span aria-hidden="true">*</span></label>
                 <input
                   [id]="'var-stock-' + $index"
@@ -274,7 +256,7 @@
       <article class="workshop-card">
         <h2 class="card-title">Imágenes del producto</h2>
         <p class="card-subtitle">
-          Sube fotografías reales (JPEG, PNG o WEBP, máximo 5 MB por archivo) o agrega una URL / color #hex.
+          Sube fotografías reales (JPEG, PNG o WEBP, máximo 5 MB por archivo) o agrega una URL.
         </p>
 
         <div
@@ -345,12 +327,7 @@
                       class="media-thumb"
                     />
                   } @else {
-                    <span
-                      class="media-swatch"
-                      [style.background-color]="img.url"
-                      role="img"
-                      [attr.aria-label]="'Muestra de color ' + img.url"
-                    ></span>
+                    <span class="media-placeholder" role="img" aria-label="Sin imagen válida">CLICKMODA</span>
                   }
                   <div class="media-info">
                     <span class="media-name">{{ img.es_archivo ? 'Archivo subido' : img.url }}</span>
@@ -372,22 +349,22 @@
           </div>
         }
 
-        <!-- Opción URL / Color hex -->
+        <!-- Opción URL -->
         <div class="manual-media">
           <div class="field manual-field">
-            <label for="pf-manual-url">Agregar imagen por URL o color #hex (opcional)</label>
+            <label for="pf-manual-url">Agregar imagen por URL</label>
             <div class="manual-row">
               <input
                 id="pf-manual-url"
                 type="text"
                 [formControl]="manualImageInput"
-                placeholder="https://... , /media/... o #1B2A5C"
+                placeholder="https://... o /media/..."
                 autocorrect="off"
                 autocapitalize="none"
                 spellcheck="false"
               />
               <button type="button" class="btn-ghost" (click)="addManualImage()">
-                Agregar URL / color
+                Agregar URL
               </button>
             </div>
             @if (manualImageError()) {
@@ -404,7 +381,7 @@
                   @if (isImageUrl(img.url)) {
                     <img [src]="resolveImageSrc(img.url)" alt="Imagen por URL" class="media-thumb" />
                   } @else {
-                    <span class="media-swatch" [style.background-color]="img.url"></span>
+                    <span class="media-placeholder" role="img" aria-label="Sin imagen válida">CLICKMODA</span>
                   }
                   <div class="media-info">
                     <span class="media-name">{{ img.url }}</span>
@@ -431,6 +408,18 @@
           }}
         </button>
         <a routerLink="/admin/productos" class="btn-ghost">Cancelar</a>
+
+        <!-- Resultado del guardado: a la altura de los botones, alineado a la derecha -->
+        <div class="submit-feedback" aria-live="polite">
+          @if (feedbackMessage()) {
+            <p role="status" class="alert alert--success">✓ {{ feedbackMessage() }}</p>
+          }
+          @if (saveError()) {
+            <p role="alert" class="alert alert--error">
+              <span role="img" aria-label="Error">⚠️</span> {{ saveError() }}
+            </p>
+          }
+        </div>
       </div>
     </form>
   }

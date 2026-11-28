@@ -14,9 +14,9 @@
 
       <nav aria-label="Categorías principales" class="hidden md:block">
         <ul class="flex items-center gap-6 text-sm font-medium text-gray-200">
-          <li><a routerLink="/" class="hover:text-white">Mujer</a></li>
-          <li><a routerLink="/" class="hover:text-white">Hombre</a></li>
-          <li><a routerLink="/" class="hover:text-white">Niños</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'mujer' }" class="hover:text-white">Mujer</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'hombre' }" class="hover:text-white">Hombre</a></li>
+          <li><a routerLink="/" [queryParams]="{ seccion: 'ninos' }" class="hover:text-white">Niños</a></li>
           <li><a routerLink="/" class="hover:text-cm-amber">Ofertas</a></li>
         </ul>
       </nav>
@@ -91,13 +91,13 @@
         <li class="cart-item-row py-5 first:pt-0 last:pb-0">
           <div class="flex items-start gap-4">
             <!-- Miniatura de la prenda -->
-            @if (item.imagen_url && (item.imagen_url.startsWith('http') || item.imagen_url.startsWith('/media/') ||
+            @if (!brokenImages().has(item.id) && item.imagen_url && (item.imagen_url.startsWith('http') || item.imagen_url.startsWith('/media/') ||
             item.imagen_url.startsWith('data:'))) {
-            <img [src]="item.imagen_url" [alt]="'Miniatura de ' + item.nombre_producto"
+            <img [src]="item.imagen_url" [alt]="'Miniatura de ' + item.nombre_producto" (error)="markImageBroken(item.id)"
               class="h-20 w-20 shrink-0 rounded-xl border border-gray-200 object-cover" />
             } @else {
             <div class="h-20 w-20 shrink-0 rounded-xl border border-gray-200"
-              [style.background-color]="item.imagen_url || item.color_hex || '#CBD5E1'" role="img"
+              style="background-color: #cbd5e1" role="img"
               [attr.aria-label]="'Miniatura de ' + item.nombre_producto"></div>
             }
 

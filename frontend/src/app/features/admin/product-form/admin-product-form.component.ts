@@ -1,4 +1,4 @@
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -7,6 +7,7 @@ import {
   OnInit,
   inject,
   signal,
+  DestroyRef,
   viewChild,
 } from '@angular/core';
 import {
@@ -20,6 +21,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, of, switchMap } from 'rxjs';
 import { API_URL } from '../../../core/api.config';
 import {
@@ -30,19 +32,16 @@ import {
   AdminProductPayload,
   AdminVariant,
 } from '../../../core/services/admin-catalog.service';
-import { SizeOption } from '../../../core/services/catalog.service';
+import { Seccion, SizeOption } from '../../../core/services/catalog.service';
 
 const API_ORIGIN = API_URL.replace(/\/api\/v1\/?$/, '');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const HEX_COLOR_RE = /^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/;
 
 export type VariantFormGroup = FormGroup<{
   id: FormControl<number | null>;
   talla: FormControl<SizeOption>;
   color: FormControl<string>;
-  color_hex: FormControl<string>;
-  sku: FormControl<string>;
   stock: FormControl<number>;
 }>;
 
@@ -89,9 +88,16 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly adminCatalog = inject(AdminCatalogService);
   private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly formRef = viewChild<ElementRef<HTMLFormElement>>('productFormEl');
 
   readonly sizes: SizeOption[] = ['XS', 'S', 'M', 'L', 'XL'];
+  readonly secciones: { value: Seccion; label: string }[] = [
+    { value: 'MUJER', label: 'Mujer' },
+    { value: 'HOMBRE', label: 'Hombre' },
+    { value: 'NINOS', label: 'Niños' },
+  ];
   readonly categories = signal<AdminCategory[]>([]);
   readonly productId = signal<number | null>(null);
   readonly loading = signal(false);
@@ -107,13 +113,18 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
   readonly manualImageInput = new FormControl('', { nonNullable: true });
   readonly manualImageError = signal<string | null>(null);
   readonly imageErrors = signal<string[]>([]);
+  /** Mensaje de éxito del guardado (se muestra junto a los botones). */
   readonly feedbackMessage = signal<string | null>(null);
+  /** Error del guardado (se muestra junto a los botones). */
+  readonly saveError = signal<string | null>(null);
+  /** Errores de carga o de borrado de imágenes (se muestran arriba). */
   readonly errorMessage = signal<string | null>(null);
 
   readonly productForm = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(180)]],
     descripcion: [''],
     categoria: [0, [Validators.required, Validators.min(1)]],
+    seccion: this.fb.control<Seccion | ''>('', [Validators.required]),
     precio_base: [0, [Validators.required, Validators.min(0)]],
     porcentaje_iva: [19, [Validators.required, Validators.min(0), Validators.max(100)]],
     activo: [true],
@@ -144,6 +155,12 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadCategories();
+
+    // Un "guardado" viejo no debe quedar visible mientras hay cambios nuevos.
+    // applyLoadedProduct usa emitEvent: false, así que solo lo limpian ediciones del usuario.
+    this.productForm.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.feedbackMessage.set(null));
 
     const rawId = this.route.snapshot.paramMap.get('id');
     const parsedId = rawId ? Number(rawId) : NaN;
@@ -198,8 +215,6 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
       id: new FormControl<number | null>(null),
       talla: this.fb.control<SizeOption>(defaultSize, [Validators.required]),
       color: this.fb.control('', [Validators.required, Validators.maxLength(50)]),
-      color_hex: this.fb.control('#1B2A5C', [Validators.required, Validators.pattern(HEX_COLOR_RE)]),
-      sku: this.fb.control('', [Validators.maxLength(64)]),
       stock: this.fb.control(0, [Validators.required, Validators.min(0)]),
     });
     this.variantesArray.push(group);
@@ -229,7 +244,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
   }
 
   isFieldInvalid(
-    name: 'nombre' | 'categoria' | 'precio_base' | 'porcentaje_iva',
+    name: 'nombre' | 'categoria' | 'seccion' | 'precio_base' | 'porcentaje_iva',
   ): boolean {
     const ctrl = this.productForm.controls[name];
     return ctrl.invalid && (ctrl.touched || this.submitted());
@@ -237,7 +252,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
 
   isVariantFieldInvalid(
     index: number,
-    name: 'talla' | 'color' | 'color_hex' | 'stock',
+    name: 'talla' | 'color' | 'stock',
   ): boolean {
     const ctrl = this.variantesArray.at(index).controls[name];
     return ctrl.invalid && (ctrl.touched || this.submitted());
@@ -276,36 +291,34 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
       URL.revokeObjectURL(target.previewUrl);
     }
     this.pendingFiles.set(current.filter((item) => item.id !== id));
+    this.feedbackMessage.set(null);
   }
 
   addManualImage(): void {
     this.manualImageError.set(null);
     const raw = this.manualImageInput.value.trim();
     if (!raw) {
-      this.manualImageError.set('Ingresa una URL de imagen o un color hexadecimal (#RRGGBB).');
+      this.manualImageError.set('Ingresa la URL de la imagen.');
       return;
     }
 
     const valid =
-      HEX_COLOR_RE.test(raw) ||
-      raw.startsWith('http://') ||
-      raw.startsWith('https://') ||
-      raw.startsWith('/media/');
+      raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/media/');
 
     if (!valid) {
-      this.manualImageError.set(
-        'Usa una URL válida (http://, https://, /media/...) o un color #RGB / #RRGGBB.',
-      );
+      this.manualImageError.set('Usa una URL válida que empiece por http://, https:// o /media/.');
       return;
     }
 
     const nextOrder = this.savedImages().length + this.manualImages().length;
     this.manualImages.update((imgs) => [...imgs, { url: raw, orden: nextOrder }]);
+    this.feedbackMessage.set(null);
     this.manualImageInput.setValue('');
   }
 
   removeManualImage(index: number): void {
     this.manualImages.update((imgs) => imgs.filter((_, i) => i !== index));
+    this.feedbackMessage.set(null);
   }
 
   deleteSavedImage(img: AdminProductImage): void {
@@ -351,7 +364,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
   submitProduct(): void {
     this.submitted.set(true);
     this.feedbackMessage.set(null);
-    this.errorMessage.set(null);
+    this.saveError.set(null);
 
     if (this.productForm.invalid) {
       this.productForm.markAllAsTouched();
@@ -371,8 +384,6 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
       ...(v.id !== null ? { id: v.id } : {}),
       talla: v.talla,
       color: v.color.trim(),
-      color_hex: v.color_hex.trim() || '#1B2A5C',
-      sku: v.sku.trim(),
       stock: Number(v.stock),
     }));
 
@@ -389,6 +400,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
       nombre,
       descripcion: raw.descripcion.trim(),
       categoria: Number(raw.categoria),
+      seccion: raw.seccion as Seccion,
       precio_base: Number(raw.precio_base),
       porcentaje_iva: Number(raw.porcentaje_iva),
       activo: raw.activo,
@@ -431,6 +443,12 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
             : savedProduct.imagenes;
           this.applyLoadedProduct({ ...savedProduct, imagenes: mergedImages });
 
+          // Tras crear, la URL pasa a la de edición sin navegar: el componente no se
+          // recrea (el mensaje sigue visible) y al recargar se abre este producto.
+          if (isCreating) {
+            this.location.replaceState(`/admin/productos/${savedProduct.id}/editar`);
+          }
+
           this.feedbackMessage.set(
             isCreating
               ? `Producto "${savedProduct.nombre}" creado correctamente.`
@@ -440,12 +458,13 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
           if (isCreating && this.productId() !== null) {
-            this.errorMessage.set(
+            this.location.replaceState(`/admin/productos/${this.productId()}/editar`);
+            this.saveError.set(
               'El producto fue creado, pero falló la subida de imágenes. Reintenta guardar o ajusta los archivos.',
             );
             return;
           }
-          this.errorMessage.set(this.extractErrorMessage(err));
+          this.saveError.set(this.extractErrorMessage(err));
         },
       });
   }
@@ -476,6 +495,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
     this.imageErrors.set(errors);
     if (validEntries.length > 0) {
       this.pendingFiles.update((prev) => [...prev, ...validEntries]);
+      this.feedbackMessage.set(null);
     }
   }
 
@@ -487,29 +507,30 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
   }
 
   private applyLoadedProduct(product: AdminProduct): void {
-    this.productForm.patchValue({
-      nombre: product.nombre,
-      descripcion: product.descripcion,
-      categoria: product.categoria,
-      precio_base: Number(product.precio_base),
-      porcentaje_iva: product.porcentaje_iva,
-      activo: product.activo,
-    });
+    this.productForm.patchValue(
+      {
+        nombre: product.nombre,
+        descripcion: product.descripcion,
+        categoria: product.categoria,
+        // Productos antiguos sin sección: quedan en "Selecciona una sección"
+        seccion: product.seccion ?? '',
+        precio_base: Number(product.precio_base),
+        porcentaje_iva: product.porcentaje_iva,
+        activo: product.activo,
+      },
+      { emitEvent: false },
+    );
 
-    this.variantesArray.clear();
+    this.variantesArray.clear({ emitEvent: false });
     for (const v of product.variantes) {
       this.variantesArray.push(
         this.fb.group({
           id: new FormControl<number | null>(v.id ?? null),
           talla: this.fb.control<SizeOption>(v.talla, [Validators.required]),
           color: this.fb.control(v.color, [Validators.required, Validators.maxLength(50)]),
-          color_hex: this.fb.control(v.color_hex || '#1B2A5C', [
-            Validators.required,
-            Validators.pattern(HEX_COLOR_RE),
-          ]),
-          sku: this.fb.control(v.sku ?? '', [Validators.maxLength(64)]),
           stock: this.fb.control(v.stock, [Validators.required, Validators.min(0)]),
         }),
+        { emitEvent: false },
       );
     }
 
@@ -535,7 +556,7 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
     if (!body) return 'No se pudo guardar el producto.';
     if (typeof body.detail === 'string') return body.detail;
     if (typeof body === 'string') return body;
-    for (const key of ['nombre', 'categoria', 'precio_base', 'porcentaje_iva', 'variantes', 'imagenes']) {
+    for (const key of ['nombre', 'categoria', 'seccion', 'precio_base', 'porcentaje_iva', 'variantes', 'imagenes']) {
       const val = body[key];
       if (Array.isArray(val) && val[0]) {
         return typeof val[0] === 'string' ? val[0] : JSON.stringify(val[0]);

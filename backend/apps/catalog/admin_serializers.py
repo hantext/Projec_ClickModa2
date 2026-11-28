@@ -112,13 +112,13 @@ class AdminProductVariantInputSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     talla = serializers.ChoiceField(choices=ProductVariant.Size.choices)
     color = serializers.CharField(max_length=50)
-    color_hex = serializers.CharField(max_length=7, required=False, default="#1F2937")
-    sku = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    # color_hex y sku ya no se reciben ni se exponen: el SKU se autogenera
+    # internamente y color_hex conserva el default del modelo.
     stock = serializers.IntegerField(min_value=0, required=False, default=0)
 
     class Meta:
         model = ProductVariant
-        fields = ("id", "talla", "color", "color_hex", "sku", "stock")
+        fields = ("id", "talla", "color", "stock")
 
     def validate_color(self, value: str) -> str:
         color = value.strip()
@@ -126,19 +126,20 @@ class AdminProductVariantInputSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("El color de la variante es obligatorio.")
         return color
 
-    def validate_color_hex(self, value: str) -> str:
-        hex_val = (value or "#1F2937").strip()
-        if not re.fullmatch(r"#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?", hex_val):
-            raise serializers.ValidationError(
-                "El color hexadecimal debe tener formato #RGB o #RRGGBB."
-            )
-        return hex_val
-
 
 class AdminProductImageInputSerializer(serializers.Serializer):
     id = serializers.IntegerField(required=False)
     url = serializers.CharField(max_length=500, required=False, allow_blank=True)
     orden = serializers.IntegerField(min_value=0, required=False)
+
+    def validate_url(self, value: str) -> str:
+        url = (value or "").strip()
+        if url.startswith("#"):
+            raise serializers.ValidationError(
+                "Los colores #hex ya no se aceptan como imagen; usa una URL "
+                "(https://... o /media/...)."
+            )
+        return url
 
     def validate(self, attrs):
         if "id" not in attrs:
@@ -158,6 +159,17 @@ class AdminProductSerializer(serializers.ModelSerializer):
     stock_total = serializers.SerializerMethodField()
     tallas_disponibles = serializers.SerializerMethodField()
     precio_con_iva = serializers.SerializerMethodField()
+    seccion = serializers.ChoiceField(
+        choices=Product.Seccion.choices,
+        required=False,
+        error_messages={
+            "invalid_choice": "Sección inválida. Usa MUJER, HOMBRE o NINOS.",
+            "null": "Selecciona la sección del producto.",
+        },
+    )
+    seccion_display = serializers.CharField(
+        source="get_seccion_display", read_only=True, default=None
+    )
     variantes = AdminProductVariantInputSerializer(many=True, required=False)
     imagenes = AdminProductImageInputSerializer(many=True, required=False)
 
@@ -170,6 +182,8 @@ class AdminProductSerializer(serializers.ModelSerializer):
             "categoria",
             "categoria_nombre",
             "categoria_slug",
+            "seccion",
+            "seccion_display",
             "precio_base",
             "porcentaje_iva",
             "precio_con_iva",
@@ -223,15 +237,22 @@ class AdminProductSerializer(serializers.ModelSerializer):
             )
         return value
 
+    def validate(self, attrs):
+        # La sección es obligatoria al crear y al editar: un producto antiguo
+        # sin sección no se puede guardar hasta que se le asigne una.
+        seccion = attrs.get("seccion", getattr(self.instance, "seccion", None))
+        if not seccion:
+            raise serializers.ValidationError(
+                {"seccion": "Selecciona la sección del producto."}
+            )
+        return attrs
+
     def validate_variantes(self, value):
         seen_pairs = set()
-        seen_skus = set()
         existing_by_id = {}
-        existing_by_key = {}
         if self.instance is not None:
             for v in self.instance.variantes.all():
                 existing_by_id[v.pk] = v
-                existing_by_key[(v.talla, v.color.strip().lower())] = v
 
         for item in value:
             pair = (item["talla"], item["color"].strip().lower())
@@ -246,23 +267,6 @@ class AdminProductSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     f"La variante con id {var_id} no pertenece a este producto."
                 )
-
-            sku = (item.get("sku") or "").strip()
-            if sku:
-                if sku in seen_skus:
-                    raise serializers.ValidationError(
-                        f"SKU duplicado en la solicitud: {sku}."
-                    )
-                seen_skus.add(sku)
-                qs = ProductVariant.objects.filter(sku=sku)
-                if var_id is not None:
-                    qs = qs.exclude(pk=var_id)
-                elif self.instance is not None and pair in existing_by_key:
-                    qs = qs.exclude(pk=existing_by_key[pair].pk)
-                if qs.exists():
-                    raise serializers.ValidationError(
-                        f"Ya existe una variante registrada con el SKU '{sku}'."
-                    )
         return value
 
     def _generate_unique_sku(self, product: Product, color: str, talla: str) -> str:
@@ -292,11 +296,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
         for v_data in variantes_data:
             v_copy = dict(v_data)
             v_copy.pop("id", None)
-            sku = (v_copy.pop("sku", "") or "").strip()
-            if not sku:
-                sku = self._generate_unique_sku(
-                    product, v_copy["color"], v_copy["talla"]
-                )
+            sku = self._generate_unique_sku(product, v_copy["color"], v_copy["talla"])
             ProductVariant.objects.create(producto=product, sku=sku, **v_copy)
 
         for idx, img_data in enumerate(imagenes_data):
@@ -364,26 +364,20 @@ class AdminProductSerializer(serializers.ModelSerializer):
                         ) from exc
 
             for item, target in final_items:
-                sku = (item.get("sku") or "").strip()
                 if target is not None:
+                    # sku y color_hex existentes se conservan
                     target.talla = item["talla"]
                     target.color = item["color"]
-                    target.color_hex = item.get("color_hex", target.color_hex)
                     target.stock = item.get("stock", target.stock)
-                    if sku:
-                        target.sku = sku
                     target.save()
                 else:
-                    if not sku:
-                        sku = self._generate_unique_sku(
-                            instance, item["color"], item["talla"]
-                        )
                     ProductVariant.objects.create(
                         producto=instance,
                         talla=item["talla"],
                         color=item["color"],
-                        color_hex=item.get("color_hex", "#1F2937"),
-                        sku=sku,
+                        sku=self._generate_unique_sku(
+                            instance, item["color"], item["talla"]
+                        ),
                         stock=item.get("stock", 0),
                     )
 
