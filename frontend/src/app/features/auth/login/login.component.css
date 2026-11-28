@@ -165,3 +165,44 @@ a:hover {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
 }
+/* Botón "Volver a la tienda" (mismo estilo que .btn-secondary de Mi cuenta) */
+.btn-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.7rem 1.25rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  color: var(--color-cm-black, #111827);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.btn-secondary:hover {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+  color: var(--color-cm-black, #111827);
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.btn-secondary::after {
+  display: none;
+}
+
+.btn-secondary:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-secondary:focus-visible {
+  outline: 3px solid var(--color-cm-amber, #F59E0B);
+  outline-offset: 2px;
+}

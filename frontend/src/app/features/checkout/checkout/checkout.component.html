@@ -19,7 +19,6 @@
           <li><a routerLink="/" [queryParams]="{ seccion: 'mujer' }" class="hover:text-white">Mujer</a></li>
           <li><a routerLink="/" [queryParams]="{ seccion: 'hombre' }" class="hover:text-white">Hombre</a></li>
           <li><a routerLink="/" [queryParams]="{ seccion: 'ninos' }" class="hover:text-white">Niños</a></li>
-          <li><a routerLink="/" class="hover:text-cm-amber">Ofertas</a></li>
         </ul>
       </nav>
     </div>
@@ -62,26 +61,26 @@
         <a routerLink="/carrito" class="step-pill">1 Carrito</a>
       </li>
       <li>
-        <button
-          type="button"
-          (click)="setStep(2)"
-          [attr.aria-current]="activeStep() === 2 ? 'step' : null"
-          [class.step-pill-active]="activeStep() === 2"
-          class="step-pill"
-        >
-          2 Envío
-        </button>
+        @if (activeStep() === 3) {
+          <button type="button" (click)="goToShipping()" class="step-pill">2 Envío</button>
+        } @else {
+          <span
+            [attr.aria-current]="activeStep() === 2 ? 'step' : null"
+            [class.step-pill-active]="activeStep() === 2"
+            class="step-pill"
+          >
+            2 Envío
+          </span>
+        }
       </li>
       <li>
-        <button
-          type="button"
-          (click)="setStep(3)"
+        <span
           [attr.aria-current]="activeStep() === 3 ? 'step' : null"
           [class.step-pill-active]="activeStep() === 3"
           class="step-pill"
         >
           3 Pago
-        </button>
+        </span>
       </li>
       <li>
         <span
@@ -200,10 +199,10 @@
       <!-- Simulador interactivo del Webhook de la Pasarela (RF-13 y RF-14) -->
       <div class="gateway-simulator mt-6">
         <h2 class="text-sm font-extrabold text-cm-black">
-          Simulador de Pasarela de Pago (Webhook `POST /api/v1/payments/webhook/`)
+          Simulador de pasarela de pago
         </h2>
         <p class="mt-1 text-xs text-gray-600">
-          Simula la respuesta firmada de la pasarela para ejecutar la transacción atómica:
+          Modo de pruebas: simula la respuesta del banco para confirmar o rechazar el pago.
         </p>
 
         <div class="mt-3 flex flex-wrap gap-3">
@@ -213,7 +212,7 @@
             [disabled]="simulatingWebhook() || order.estado === 'PAGADA'"
             class="btn-sim-approve"
           >
-            ✓ Simular Pago Aprobado (Descontar stock)
+            Simular pago aprobado
           </button>
 
           <button
@@ -222,7 +221,7 @@
             [disabled]="simulatingWebhook()"
             class="btn-sim-reject"
           >
-            ✕ Simular Fallo de Pago (Liberar / Devolver stock)
+            Simular pago rechazado
           </button>
 
           @if (order.factura_id) {
@@ -246,13 +245,14 @@
     <!-- Formulario Reactivo Principal de Checkout -->
     <form
       [formGroup]="checkoutForm"
-      (ngSubmit)="submitCheckout()"
+      (ngSubmit)="activeStep() === 2 ? goToPayment() : submitCheckout()"
       novalidate
       class="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_360px] lg:items-start"
     >
-      <!-- Columna izquierda: Dirección de envío + Método de pago -->
+      <!-- Columna izquierda: Paso 2 (Envío) o Paso 3 (Pago), uno a la vez -->
       <div class="space-y-6">
-        <!-- Tarjeta 1: Dirección de envío (RF-11) -->
+        @if (activeStep() === 2) {
+        <!-- Paso 2: Dirección de envío (RF-11) -->
         <section
           aria-labelledby="shipping-heading"
           class="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"
@@ -274,7 +274,6 @@
                 enterkeyhint="next"
                 placeholder="Ej. María Gómez"
                 [attr.aria-invalid]="isInvalid('nombreCompleto')"
-                (focus)="setStep(2)"
                 class="field-input"
               />
               @if (isInvalid('nombreCompleto')) {
@@ -295,7 +294,6 @@
                 enterkeyhint="next"
                 placeholder="300 000 0000"
                 [attr.aria-invalid]="isInvalid('telefono')"
-                (focus)="setStep(2)"
                 class="field-input"
               />
               @if (isInvalid('telefono')) {
@@ -315,7 +313,6 @@
                 enterkeyhint="next"
                 placeholder="Calle 10 # 5–20"
                 [attr.aria-invalid]="isInvalid('direccion')"
-                (focus)="setStep(2)"
                 class="field-input"
               />
               @if (isInvalid('direccion')) {
@@ -335,7 +332,6 @@
                 enterkeyhint="next"
                 placeholder="Pasto"
                 [attr.aria-invalid]="isInvalid('ciudad')"
-                (focus)="setStep(2)"
                 class="field-input"
               />
               @if (isInvalid('ciudad')) {
@@ -343,16 +339,21 @@
               }
             </div>
           </div>
+
+          <button type="submit" class="btn-pay mt-6 w-full sm:w-auto">
+            Continuar al pago
+          </button>
         </section>
+        } @else {
 
         <!-- Tarjeta 2: Método de pago (RF-12) -->
         <section
           aria-labelledby="payment-heading"
           class="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"
         >
-          <h2 id="payment-heading" class="text-lg font-extrabold text-cm-black">
+          <h1 id="payment-heading" class="text-lg font-extrabold text-cm-black">
             Método de pago
-          </h2>
+          </h1>
 
           <fieldset class="mt-4 space-y-3 border-0 p-0">
             <legend class="visually-hidden">Selecciona cómo deseas pagar tu pedido</legend>
@@ -558,9 +559,74 @@
             </label>
           </fieldset>
         </section>
+
+        <!-- Paso 3: Facturación electrónica DIAN (RF-16) -->
+        <section
+          aria-labelledby="invoice-heading"
+          class="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"
+        >
+          <h2 id="invoice-heading" class="mb-3 text-lg font-extrabold text-cm-black">
+            Facturación electrónica
+          </h2>
+          <label
+            for="want-invoice"
+            class="brand-checkbox-label flex cursor-pointer items-center gap-2 text-xs font-medium text-gray-700"
+          >
+            <input
+              id="want-invoice"
+              type="checkbox"
+              formControlName="requiereFacturaElectronica"
+              class="brand-checkbox h-4 w-4 rounded border-gray-400"
+            />
+            <span>Quiero factura electrónica a mi nombre</span>
+          </label>
+
+          @if (checkoutForm.controls.requiereFacturaElectronica.value) {
+            <div class="mt-3 space-y-2.5 rounded-xl bg-gray-50 p-3">
+              <div class="grid grid-cols-[90px_1fr] gap-2">
+                <div>
+                  <label for="doc-type" class="field-label">Tipo doc.</label>
+                  <select id="doc-type" formControlName="tipoDocumento" class="field-input">
+                    <option value="CC">CC</option>
+                    <option value="NIT">NIT</option>
+                    <option value="CE">CE</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="doc-number" class="field-label">Documento / NIT</label>
+                  <input
+                    id="doc-number"
+                    type="text"
+                    inputmode="numeric"
+                    formControlName="numeroDocumento"
+                    placeholder="Ej. 1085000000"
+                    class="field-input"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label for="invoice-email" class="field-label">Correo para envío de factura</label>
+                <input
+                  id="invoice-email"
+                  type="email"
+                  autocomplete="email"
+                  formControlName="correoFactura"
+                  placeholder="cliente@correo.com"
+                  class="field-input"
+                />
+              </div>
+            </div>
+          }
+        </section>
+
+        <button type="button" (click)="goToShipping()" class="step-pill">
+          ← Volver a envío
+        </button>
+        }
       </div>
 
-      <!-- Columna derecha: Resumen "Tu pedido" y casilla de Factura Electrónica -->
+      <!-- Columna derecha: Resumen "Tu pedido" (pasos 2 y 3) -->
       <aside
         aria-labelledby="order-summary-heading"
         class="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"
@@ -615,60 +681,8 @@
           }
         </div>
 
-        <!-- Casilla de Factura Electrónica DIAN (RF-16) -->
-        <div class="mb-4">
-          <label
-            for="want-invoice"
-            class="brand-checkbox-label flex cursor-pointer items-center gap-2 text-xs font-medium text-gray-700"
-          >
-            <input
-              id="want-invoice"
-              type="checkbox"
-              formControlName="requiereFacturaElectronica"
-              class="brand-checkbox h-4 w-4 rounded border-gray-400"
-            />
-            <span>Quiero factura electrónica a mi nombre</span>
-          </label>
 
-          @if (checkoutForm.controls.requiereFacturaElectronica.value) {
-            <div class="mt-3 space-y-2.5 rounded-xl bg-gray-50 p-3">
-              <div class="grid grid-cols-[90px_1fr] gap-2">
-                <div>
-                  <label for="doc-type" class="field-label">Tipo doc.</label>
-                  <select id="doc-type" formControlName="tipoDocumento" class="field-input">
-                    <option value="CC">CC</option>
-                    <option value="NIT">NIT</option>
-                    <option value="CE">CE</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="doc-number" class="field-label">Documento / NIT</label>
-                  <input
-                    id="doc-number"
-                    type="text"
-                    inputmode="numeric"
-                    formControlName="numeroDocumento"
-                    placeholder="Ej. 1085000000"
-                    class="field-input"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label for="invoice-email" class="field-label">Correo para envío de factura</label>
-                <input
-                  id="invoice-email"
-                  type="email"
-                  autocomplete="email"
-                  formControlName="correoFactura"
-                  placeholder="cliente@correo.com"
-                  class="field-input"
-                />
-              </div>
-            </div>
-          }
-        </div>
-
+        @if (activeStep() === 3) {
         <button
           type="submit"
           [disabled]="submitting() || cart().items.length === 0"
@@ -684,6 +698,7 @@
         <p class="mt-3 text-center text-xs text-gray-500">
           Pago seguro cifrado
         </p>
+        }
       </aside>
     </form>
   }

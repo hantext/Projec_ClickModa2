@@ -137,11 +137,6 @@ export class CatalogComponent implements OnInit {
     this.applyFilters();
   }
 
-  quickOrdering(order: string): void {
-    this.ordering = order;
-    this.applyFilters();
-  }
-
   /** "Limpiar" de la barra lateral: reinicia filtros, búsqueda y orden, pero CONSERVA la sección. */
   clearFilters(): void {
     this.resetFiltros();
@@ -150,7 +145,7 @@ export class CatalogComponent implements OnInit {
 
   /**
    * "Ver todo el catálogo" y logo: vuelve a "/" sin ningún query param (sin sección,
-   * búsqueda, filtros ni orden de "Ofertas") y recarga la lista completa.
+   * búsqueda, filtros ni orden) y recarga la lista completa.
    */
   verTodoElCatalogo(event?: Event): void {
     event?.preventDefault();

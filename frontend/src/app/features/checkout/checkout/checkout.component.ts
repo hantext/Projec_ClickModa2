@@ -6,7 +6,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { CartService } from '../../../core/services/cart.service';
 import {
@@ -30,9 +30,10 @@ export class CheckoutComponent implements OnInit {
   private readonly checkoutService = inject(CheckoutService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly cart = this.cartService.cart;
-  readonly activeStep = signal<CheckoutStep>(3); // En el prototipo (pág. 3) están visibles Envío y 3 Pago activo
+  readonly activeStep = signal<CheckoutStep>(2);
   readonly submitting = signal(false);
   readonly submitError = signal<string | null>(null);
   readonly createdOrder = signal<OrderResponse | null>(null);
@@ -90,15 +91,51 @@ export class CheckoutComponent implements OnInit {
     this.checkoutForm.controls.metodoPago.valueChanges.subscribe((method) => {
       this.updatePaymentValidators(method);
     });
+
+    // Paso visible según ?paso=envio|pago (el botón Atrás del navegador vuelve al paso anterior)
+    this.route.queryParamMap.subscribe((params) => {
+      if (this.createdOrder()) return;
+      if (params.get('paso') === 'pago') {
+        if (this.shippingValid()) {
+          this.activeStep.set(3);
+        } else {
+          this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { paso: 'envio' },
+            replaceUrl: true,
+          });
+        }
+      } else {
+        this.activeStep.set(2);
+      }
+    });
   }
 
-  setStep(step: CheckoutStep): void {
-    this.activeStep.set(step);
+  private readonly shippingControls = ['nombreCompleto', 'telefono', 'direccion', 'ciudad'] as const;
+
+  shippingValid(): boolean {
+    return this.shippingControls.every((name) => this.checkoutForm.controls[name].valid);
+  }
+
+  /** Paso 2 → 3: valida solo los campos de envío y avanza. */
+  goToPayment(): void {
+    this.submitError.set(null);
+    if (!this.shippingValid()) {
+      this.shippingControls.forEach((name) => this.checkoutForm.controls[name].markAsTouched());
+      this.submitError.set('Por favor revisa los campos obligatorios marcados en rojo.');
+      return;
+    }
+    this.router.navigate([], { relativeTo: this.route, queryParams: { paso: 'pago' } });
+  }
+
+  /** Paso 3 → 2: vuelve al envío conservando todos los datos del formulario. */
+  goToShipping(): void {
+    this.submitError.set(null);
+    this.router.navigate([], { relativeTo: this.route, queryParams: { paso: 'envio' } });
   }
 
   selectPaymentMethod(method: PaymentMethod): void {
     this.checkoutForm.controls.metodoPago.setValue(method);
-    this.activeStep.set(3);
   }
 
   formatCardNumberInput(): void {

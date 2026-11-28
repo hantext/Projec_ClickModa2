@@ -88,7 +88,7 @@ describe('CatalogComponent: "Ver todo el catálogo"', () => {
   it('navega a "/" sin query params y recarga sin sección, búsqueda, filtros ni orden', async () => {
     const component = fixture.componentInstance;
     component.searchText = 'zzz';
-    component.ordering = 'precio_base'; // "Ofertas"
+    component.ordering = 'precio_base';
     component.selectedSize.set('M');
 
     q('ver-todo')!.click();
