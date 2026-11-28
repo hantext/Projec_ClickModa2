@@ -32,3 +32,14 @@ Desktop.ini
 
 # Agentes
 .agents/
+
+# Publicación segura: media subida, variantes de .env, volcados, logs y claves
+backend/media/
+.env.*
+!.env.example
+*.sql
+*.dump
+*.log
+*.pem
+*.key
+.DS_Store

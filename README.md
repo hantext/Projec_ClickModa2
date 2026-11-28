@@ -174,6 +174,40 @@ El tema de Tailwind incluye variables de color predefinidas para la identidad de
 
 ---
 
+## 🔒 Seguridad y alcance
+
+ClickModa es un **proyecto académico de demostración**. **No está preparado para producción.**
+
+### Si lo despliegas en un servidor real
+
+- Usa `DEBUG=False` en el `.env`.
+- Define `ALLOWED_HOSTS` en `backend/config/settings.py` con tu dominio (por defecto está vacío).
+- Usa una `SECRET_KEY` propia, larga y aleatoria. Puedes generarla con:
+
+  ```bash
+  docker compose exec backend python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+  ```
+
+- No expongas PostgreSQL a Internet. En `docker-compose.yml` el puerto `5432` se publica solo en `127.0.0.1`; el backend se conecta por la red interna de Docker.
+- **Nunca subas el archivo `.env`** al repositorio. Solo se versiona `.env.example`, con valores de ejemplo.
+
+### Funcionalidades simuladas
+
+- La **pasarela de pagos** es un simulador. El webhook `POST /api/v1/payments/webhook/` es **público a propósito**, para poder aprobar o rechazar pagos durante la demostración. No valida firmas.
+- La **facturación electrónica DIAN** es simulada: usa una resolución de prueba y la clave técnica pública del ambiente de habilitación. No se envía nada a la DIAN.
+
+### Limitaciones conocidas
+
+- **Detalle de órdenes sin control de propiedad:** `GET /api/v1/orders/<id>/` devuelve cualquier orden a quien conozca su id.
+- **Factura de invitado sin sesión:** la factura de una compra sin cuenta se entrega aunque la petición no incluya la cabecera `X-Cart-Session`.
+- **Logout sin lista negra:** la app `token_blacklist` de Simple JWT no está instalada, así que el logout no invalida el token de refresco.
+
+### Imágenes de productos
+
+Las imágenes de productos **no se incluyen en el repositorio** (`backend/media/` está en `.gitignore`). Súbelas desde el panel de administrador, usando imágenes propias o con licencia libre.
+
+---
+
 ## 📄 Licencia
 
 Este proyecto está bajo la Licencia MIT. Consulta el archivo `LICENSE` para más información.
