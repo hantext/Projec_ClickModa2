@@ -140,40 +140,44 @@ class AdminCatalogAPITests(APITestCase):
         self.assertEqual(list_resp.data[0]["nombre"], "Camisas")
         self.assertEqual(list_resp.data[0]["productos_count"], 1)
 
-        # Crear categoría autogenerando slug
+        # Crear categoría solo con nombre: slug y orden automáticos
         create_resp = self.client.post(
             "/api/v1/admin/categories/",
-            {"nombre": "Chaquetas Premium", "orden": 3},
+            {"nombre": "Chaquetas Premium"},
             format="json",
         )
         self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(create_resp.data["slug"], "chaquetas-premium")
+        self.assertEqual(create_resp.data["orden"], 3)
         new_cat_id = create_resp.data["id"]
 
-        # Validación de unicidad de nombre y slug
+        # Nombre repetido -> 400
         dup_name = self.client.post(
             "/api/v1/admin/categories/",
-            {"nombre": "Chaquetas Premium", "slug": "otro-slug"},
+            {"nombre": "Chaquetas Premium"},
             format="json",
         )
         self.assertEqual(dup_name.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("nombre", dup_name.data)
 
+        # Nombre distinto con el mismo slug -> sufijo
         dup_slug = self.client.post(
             "/api/v1/admin/categories/",
-            {"nombre": "Otra Categoria", "slug": "chaquetas-premium"},
+            {"nombre": "Chaquetas  Prémium"},
             format="json",
         )
-        self.assertEqual(dup_slug.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(dup_slug.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(dup_slug.data["slug"], "chaquetas-premium-2")
 
-        # Editar categoría
+        # Editar categoría: cambia el nombre, el slug se conserva
         patch_resp = self.client.patch(
             f"/api/v1/admin/categories/{new_cat_id}/",
-            {"nombre": "Abrigos", "slug": "abrigos", "orden": 0},
+            {"nombre": "Abrigos"},
             format="json",
         )
         self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_resp.data["nombre"], "Abrigos")
-        self.assertEqual(patch_resp.data["slug"], "abrigos")
+        self.assertEqual(patch_resp.data["slug"], "chaquetas-premium")
 
         # Borrar categoría con productos asociados -> 409 Conflict
         conflict_resp = self.client.delete(
@@ -189,6 +193,55 @@ class AdminCatalogAPITests(APITestCase):
         del_resp = self.client.delete(f"/api/v1/admin/categories/{new_cat_id}/")
         self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Category.objects.filter(pk=new_cat_id).exists())
+
+    def test_category_slug_y_orden_automaticos(self):
+        self.client.force_authenticate(user=self.admin_user)
+        url = "/api/v1/admin/categories/"
+
+        # Dos altas seguidas: slug desde el nombre y orden = máximo + 1 (setUp: 1 y 2)
+        r1 = self.client.post(url, {"nombre": "Ropa Interior"}, format="json")
+        r2 = self.client.post(
+            url, {"nombre": "Pantalones Cortos", "slug": "manual", "orden": 99}, format="json"
+        )
+        self.assertEqual(r1.status_code, status.HTTP_201_CREATED, r1.data)
+        self.assertEqual(r2.status_code, status.HTTP_201_CREATED, r2.data)
+        self.assertEqual((r1.data["slug"], r1.data["orden"]), ("ropa-interior", 3))
+        # slug y orden enviados se ignoran
+        self.assertEqual((r2.data["slug"], r2.data["orden"]), ("pantalones-cortos", 4))
+
+        # Nombres que difieren por tildes (o tildes y mayúsculas) -> mismo slug con sufijo
+        ninos = self.client.post(url, {"nombre": "Niños"}, format="json")
+        ninos2 = self.client.post(url, {"nombre": "Ninos"}, format="json")
+        ninos3 = self.client.post(url, {"nombre": "NIÑÓS"}, format="json")
+        self.assertEqual(ninos.data["slug"], "ninos")
+        self.assertEqual(ninos2.data["slug"], "ninos-2")
+        self.assertEqual(ninos3.data["slug"], "ninos-3")
+        ropa = self.client.post(url, {"nombre": "Ropa Niño"}, format="json")
+        ropa2 = self.client.post(url, {"nombre": "ropa nino"}, format="json")
+        self.assertEqual(ropa.data["slug"], "ropa-nino")
+        self.assertEqual(ropa2.data["slug"], "ropa-nino-2")
+        self.assertEqual(ropa2.data["orden"], 9)
+
+        # Solo mayúsculas: el nombre sigue siendo único sin distinguir mayúsculas -> 400
+        solo_mayus = self.client.post(url, {"nombre": "camisas"}, format="json")
+        self.assertEqual(solo_mayus.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("nombre", solo_mayus.data)
+
+        # Renombrar no cambia slug ni orden (ni aunque se envíen)
+        patch = self.client.patch(
+            f"{url}{ninos.data['id']}/",
+            {"nombre": "Infantil", "slug": "infantil", "orden": 0},
+            format="json",
+        )
+        self.assertEqual(patch.status_code, status.HTTP_200_OK, patch.data)
+        cat = Category.objects.get(pk=ninos.data["id"])
+        self.assertEqual(cat.nombre, "Infantil")
+        self.assertEqual(cat.slug, "ninos")
+        self.assertEqual(cat.orden, ninos.data["orden"])
+
+        # Las categorías existentes conservan su orden
+        self.cat_camisas.refresh_from_db()
+        self.assertEqual((self.cat_camisas.slug, self.cat_camisas.orden), ("camisas", 1))
 
     def test_product_crud_and_estado_filters(self):
         self.client.force_authenticate(user=self.admin_user)

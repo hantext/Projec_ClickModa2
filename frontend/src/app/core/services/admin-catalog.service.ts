@@ -12,10 +12,9 @@ export interface AdminCategory {
   productos_count: number;
 }
 
+/** Solo el nombre: slug y orden los asigna el backend (y no cambian al renombrar). */
 export interface AdminCategoryPayload {
   nombre: string;
-  slug?: string;
-  orden: number;
 }
 
 export interface AdminVariant {

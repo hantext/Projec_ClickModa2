@@ -30,7 +30,6 @@
 .data-table thead th{position:sticky;inset-block-start:0;background:var(--papel,#e9eff6);text-align:left;padding:.65rem .75rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid rgba(27,42,92,.16)}
 .data-table tbody th,.data-table tbody td{padding:.7rem .75rem;border-bottom:1px solid rgba(27,42,92,.1);text-align:left;vertical-align:middle}
 .cell-name{font-weight:700}
-.cell-slug{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.84rem}
 .count-pill{display:inline-block;min-width:1.75rem;text-align:center;padding:.15rem .5rem;border-radius:999px;background:var(--papel,#e9eff6);font-weight:700;font-size:.82rem}
 .action-link,.action-danger{padding:.35rem .65rem;border-radius:.45rem;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer;border:1px solid transparent}
 .action-link{background:var(--papel,#e9eff6);color:var(--denim,#1b2a5c)}

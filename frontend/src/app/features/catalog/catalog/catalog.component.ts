@@ -2,7 +2,8 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { API_URL } from '../../../core/api.config';
 import { AuthService } from '../../../core/services/auth.service';
 import {
@@ -32,7 +33,10 @@ export class CatalogComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly catalogService = inject(CatalogService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  /** Petición de productos en curso: se cancela si llega otra (solo vale la última). */
+  private productsRequest?: Subscription;
 
   /** Sección de la barra superior, leída del query param ?seccion= (sobrevive a recargar). */
   readonly selectedSection = signal<SeccionParam | ''>('');
@@ -53,6 +57,8 @@ export class CatalogComponent implements OnInit {
   readonly products = signal<Product[]>([]);
   readonly totalCount = signal(0);
   readonly loading = signal(false);
+  /** true tras la primera respuesta: desde entonces no se muestran las casillas de carga. */
+  readonly loadedOnce = signal(false);
   readonly mobileFiltersOpen = signal(false);
   private readonly cartService = inject(CartService);
   readonly cartCount = this.cartService.totalUnits; // Valor visual del prototipo hasta conectar Carrito en Días 8-10
@@ -136,7 +142,30 @@ export class CatalogComponent implements OnInit {
     this.applyFilters();
   }
 
+  /** "Limpiar" de la barra lateral: reinicia filtros, búsqueda y orden, pero CONSERVA la sección. */
   clearFilters(): void {
+    this.resetFiltros();
+    this.loadProducts();
+  }
+
+  /**
+   * "Ver todo el catálogo" y logo: vuelve a "/" sin ningún query param (sin sección,
+   * búsqueda, filtros ni orden de "Ofertas") y recarga la lista completa.
+   */
+  verTodoElCatalogo(event?: Event): void {
+    event?.preventDefault();
+    this.resetFiltros();
+    this.selectedSection.set('');
+    if (this.route.snapshot.queryParamMap.keys.length > 0) {
+      // La suscripción a queryParamMap hace la carga al cambiar la URL.
+      void this.router.navigate(['/']);
+    } else {
+      // Ya estamos en "/": la navegación no emitiría nada, se recarga directamente.
+      this.loadProducts();
+    }
+  }
+
+  private resetFiltros(): void {
     this.selectedCategories.set([]);
     this.selectedSize.set('');
     this.selectedColor.set('');
@@ -145,7 +174,6 @@ export class CatalogComponent implements OnInit {
     this.searchText = '';
     this.ordering = '-creado_en';
     this.currentPage.set(1);
-    this.loadProducts();
   }
 
   goToPage(page: number): void {
@@ -158,7 +186,8 @@ export class CatalogComponent implements OnInit {
     this.loading.set(true);
     this.appliedSize.set(this.selectedSize());
     this.appliedColor.set(this.selectedColor());
-    this.catalogService
+    this.productsRequest?.unsubscribe();
+    this.productsRequest = this.catalogService
       .getProducts({
         seccion: this.selectedSection(),
         categories: this.selectedCategories(),
@@ -175,9 +204,11 @@ export class CatalogComponent implements OnInit {
           this.products.set(res.results);
           this.totalCount.set(res.count);
           this.loading.set(false);
+          this.loadedOnce.set(true);
         },
         error: () => {
           this.loading.set(false);
+          this.loadedOnce.set(true);
         },
       });
   }

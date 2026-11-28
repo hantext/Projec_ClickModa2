@@ -2,7 +2,7 @@ import re
 import uuid
 from PIL import Image, UnidentifiedImageError
 from django.db import transaction
-from django.db.models import ProtectedError, Sum
+from django.db.models import Max, ProtectedError, Sum
 from django.db.models.functions import Coalesce
 from django.utils.text import slugify
 from rest_framework import serializers
@@ -52,13 +52,20 @@ def validate_uploaded_image(file_obj):
 
 
 class AdminCategorySerializer(serializers.ModelSerializer):
+    """Solo se edita el nombre.
+
+    - ``slug``: se genera al crear desde el nombre y NO cambia al renombrar
+      (el catálogo lo usa en la URL y en el filtro).
+    - ``orden``: al crear, máximo actual + 1. No se edita.
+    """
+
     nombre = serializers.CharField(max_length=100)
-    slug = serializers.SlugField(max_length=110, required=False, allow_blank=True)
     productos_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
         fields = ("id", "nombre", "slug", "orden", "productos_count")
+        read_only_fields = ("id", "slug", "orden")
 
     def get_productos_count(self, obj) -> int:
         if hasattr(obj, "productos_count"):
@@ -76,36 +83,32 @@ class AdminCategorySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Ya existe una categoría con este nombre.")
         return nombre
 
-    def validate(self, attrs):
-        if self.instance is None:
-            slug = (attrs.get("slug") or "").strip()
-            if not slug:
-                slug = slugify(attrs["nombre"])
-            if not slug:
-                raise serializers.ValidationError(
-                    {"slug": "No se pudo generar un slug válido a partir del nombre."}
-                )
-            attrs["slug"] = slug
-        elif "slug" in attrs:
-            slug = (attrs.get("slug") or "").strip()
-            if not slug:
-                slug = slugify(attrs.get("nombre", self.instance.nombre))
-            if not slug:
-                raise serializers.ValidationError(
-                    {"slug": "El slug de la categoría no puede estar vacío."}
-                )
-            attrs["slug"] = slug
+    @staticmethod
+    def _slug_unico(nombre: str) -> str:
+        """slugify (minúsculas, sin tildes ni espacios) + sufijo -2, -3… si ya existe."""
+        max_len = Category._meta.get_field("slug").max_length
+        base = (slugify(nombre) or "categoria")[:max_len]
+        candidato, n = base, 2
+        while Category.objects.filter(slug__iexact=candidato).exists():
+            sufijo = f"-{n}"
+            candidato = f"{base[: max_len - len(sufijo)]}{sufijo}"
+            n += 1
+        return candidato
 
-        if "slug" in attrs:
-            qs = Category.objects.filter(slug__iexact=attrs["slug"])
-            if self.instance is not None:
-                qs = qs.exclude(pk=self.instance.pk)
-            if qs.exists():
-                raise serializers.ValidationError(
-                    {"slug": "Ya existe una categoría con este slug."}
-                )
+    @transaction.atomic
+    def create(self, validated_data):
+        nombre = validated_data["nombre"]
+        max_orden = Category.objects.aggregate(m=Max("orden"))["m"] or 0
+        return Category.objects.create(
+            nombre=nombre, slug=self._slug_unico(nombre), orden=max_orden + 1
+        )
 
-        return attrs
+    def update(self, instance, validated_data):
+        # Solo cambia el nombre; el slug se conserva para no romper enlaces.
+        if "nombre" in validated_data:
+            instance.nombre = validated_data["nombre"]
+            instance.save(update_fields=["nombre"])
+        return instance
 
 
 class AdminProductVariantInputSerializer(serializers.ModelSerializer):

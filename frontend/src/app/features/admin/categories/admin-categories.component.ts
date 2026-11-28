@@ -29,8 +29,6 @@ export class AdminCategoriesComponent implements OnInit {
 
   readonly categoryForm = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(100)]],
-    slug: ['', [Validators.maxLength(110), Validators.pattern(/^[a-z0-9-]*$/)]],
-    orden: [0, [Validators.required, Validators.min(0)]],
   });
 
   ngOnInit(): void {
@@ -53,7 +51,7 @@ export class AdminCategoriesComponent implements OnInit {
     });
   }
 
-  isFieldInvalid(fieldName: 'nombre' | 'slug' | 'orden'): boolean {
+  isFieldInvalid(fieldName: 'nombre'): boolean {
     const control = this.categoryForm.controls[fieldName];
     return control.invalid && (control.touched || this.submitted());
   }
@@ -65,17 +63,13 @@ export class AdminCategoriesComponent implements OnInit {
     this.feedbackMessage.set(null);
     this.pendingDelete.set(null);
 
-    this.categoryForm.setValue({
-      nombre: category.nombre,
-      slug: category.slug,
-      orden: category.orden,
-    });
+    this.categoryForm.setValue({ nombre: category.nombre });
   }
 
   cancelEdit(): void {
     this.editingId.set(null);
     this.submitted.set(false);
-    this.categoryForm.reset({ nombre: '', slug: '', orden: 0 });
+    this.categoryForm.reset({ nombre: '' });
   }
 
   submitCategory(): void {
@@ -91,8 +85,6 @@ export class AdminCategoriesComponent implements OnInit {
 
     const raw = this.categoryForm.getRawValue();
     const nombre = raw.nombre.trim();
-    const slug = raw.slug.trim();
-    const orden = Number(raw.orden);
 
     if (!nombre) {
       this.categoryForm.controls.nombre.setErrors({ required: true });
@@ -102,11 +94,8 @@ export class AdminCategoriesComponent implements OnInit {
 
     this.saving.set(true);
     const id = this.editingId();
-    const payload = {
-      nombre,
-      orden,
-      ...(slug ? { slug } : id !== null ? { slug: '' } : {}),
-    };
+    // Slug y orden los asigna el backend; al renombrar el slug no cambia.
+    const payload = { nombre };
 
     const request$ =
       id !== null
@@ -186,8 +175,6 @@ export class AdminCategoriesComponent implements OnInit {
     if (!body) return 'No se pudo completar la operación sobre la categoría.';
     if (typeof body.detail === 'string') return body.detail;
     if (Array.isArray(body.nombre) && body.nombre[0]) return String(body.nombre[0]);
-    if (Array.isArray(body.slug) && body.slug[0]) return String(body.slug[0]);
-    if (Array.isArray(body.orden) && body.orden[0]) return String(body.orden[0]);
     return 'Verifica los datos ingresados e inténtalo nuevamente.';
   }
 }
