@@ -9,6 +9,7 @@ from apps.catalog.admin_views import (
     AdminProductListCreateView,
 )
 from apps.core.admin_views import AdminStatsView
+from apps.coupons.admin_views import AdminCouponDetailView, AdminCouponListCreateView
 from apps.invoices.admin_views import AdminInvoiceDetailView, AdminInvoiceListView
 from apps.orders.admin_views import AdminOrderDetailView, AdminOrderListView
 from apps.users.admin_views import AdminUserDetailView, AdminUserListView
@@ -29,6 +30,8 @@ urlpatterns = [
         AdminProductImageDeleteView.as_view(),
         name="admin-product-image-delete",
     ),
+    path("coupons/", AdminCouponListCreateView.as_view(), name="admin-coupon-list-create"),
+    path("coupons/<int:pk>/", AdminCouponDetailView.as_view(), name="admin-coupon-detail"),
     path("orders/", AdminOrderListView.as_view(), name="admin-order-list"),
     path("orders/<int:pk>/", AdminOrderDetailView.as_view(), name="admin-order-detail"),
     path("users/", AdminUserListView.as_view(), name="admin-user-list"),

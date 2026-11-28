@@ -1,0 +1,254 @@
+<section class="admin-section" aria-labelledby="coupons-heading">
+  <header class="section-header">
+    <div>
+      <p class="section-eyebrow">Taller · Promociones</p>
+      <h1 id="coupons-heading" class="section-title">Cupones</h1>
+    </div>
+  </header>
+
+  @if (errorMessage()) {
+    <div role="alert" class="alert alert--error">
+      <span role="img" aria-label="Error">⚠️</span>
+      <span>{{ errorMessage() }}</span>
+    </div>
+  }
+
+  <div class="coupons-layout">
+    <!-- Formulario -->
+    <article class="workshop-card">
+      <h2 id="coupon-form-heading" class="card-title">
+        {{ editingId() !== null ? 'Editar cupón' : 'Nuevo cupón' }}
+      </h2>
+
+      <form
+        #couponFormEl
+        [formGroup]="couponForm"
+        (ngSubmit)="submitCoupon()"
+        aria-labelledby="coupon-form-heading"
+        class="coupon-form"
+        novalidate
+      >
+        <div class="fields-grid">
+          <div class="field">
+            <label for="cp-codigo">Código <span aria-hidden="true">*</span></label>
+            <input
+              id="cp-codigo"
+              type="text"
+              formControlName="codigo"
+              maxlength="40"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              class="input-code"
+              placeholder="Ej. VERANO10"
+              [attr.aria-invalid]="isFieldInvalid('codigo')"
+              aria-describedby="cp-codigo-hint"
+            />
+            <span id="cp-codigo-hint" class="field-hint">Se guarda en mayúsculas; sin espacios.</span>
+            @if (isFieldInvalid('codigo')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> Ingresa un código sin espacios (máx. 40 caracteres).
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="cp-tipo">Tipo <span aria-hidden="true">*</span></label>
+            <select id="cp-tipo" formControlName="tipo" aria-describedby="cp-tipo-hint">
+              <option value="PORCENTAJE">Porcentaje (%)</option>
+              <option value="VALOR">Valor fijo (COP)</option>
+            </select>
+            <span id="cp-tipo-hint" class="field-hint">
+              @if (tipoActual === 'PORCENTAJE') {
+                Porcentaje: se aplica a la base (sin IVA) de cada producto.
+              } @else {
+                Valor fijo: se descuenta del total con IVA.
+              }
+            </span>
+          </div>
+
+          <div class="field">
+            <label for="cp-valor">
+              Valor {{ tipoActual === 'PORCENTAJE' ? '(%)' : '(COP)' }} <span aria-hidden="true">*</span>
+            </label>
+            <div class="input-affix">
+              <span class="affix" aria-hidden="true">{{ tipoActual === 'PORCENTAJE' ? '%' : '$' }}</span>
+              <input
+                id="cp-valor"
+                type="number"
+                min="1"
+                step="1"
+                [attr.max]="tipoActual === 'PORCENTAJE' ? 100 : null"
+                formControlName="valor"
+                [attr.aria-invalid]="isFieldInvalid('valor') || showFormError('porcentajeMaximo')"
+                aria-describedby="cp-valor-hint"
+              />
+            </div>
+            <span id="cp-valor-hint" class="field-hint">
+              {{ tipoActual === 'PORCENTAJE' ? 'Entre 1 y 100.' : 'Pesos enteros, mayor que 0.' }}
+            </span>
+            @if (isFieldInvalid('valor')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> El valor debe ser un número entero mayor que 0.
+              </p>
+            } @else if (showFormError('porcentajeMaximo')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> El porcentaje no puede ser mayor a 100.
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="cp-usos">Usos máximos</label>
+            <input
+              id="cp-usos"
+              type="number"
+              min="1"
+              step="1"
+              formControlName="usos_maximos"
+              placeholder="100"
+              [attr.aria-invalid]="isFieldInvalid('usos_maximos')"
+              aria-describedby="cp-usos-hint"
+            />
+            <span id="cp-usos-hint" class="field-hint">Opcional. Vacío = 100.</span>
+            @if (isFieldInvalid('usos_maximos')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> Los usos máximos deben ser al menos 1.
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="cp-desde">Válido desde <span aria-hidden="true">*</span></label>
+            <input
+              id="cp-desde"
+              type="datetime-local"
+              formControlName="valido_desde"
+              [attr.aria-invalid]="isFieldInvalid('valido_desde')"
+            />
+            @if (isFieldInvalid('valido_desde')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> Indica la fecha de inicio.
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="cp-hasta">Válido hasta <span aria-hidden="true">*</span></label>
+            <input
+              id="cp-hasta"
+              type="datetime-local"
+              formControlName="valido_hasta"
+              [attr.aria-invalid]="isFieldInvalid('valido_hasta') || showFormError('rangoFechas')"
+            />
+            @if (isFieldInvalid('valido_hasta')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> Indica la fecha de fin.
+              </p>
+            } @else if (showFormError('rangoFechas')) {
+              <p class="field-error">
+                <span role="img" aria-label="Error">❌</span> La fecha de fin debe ser posterior a la de inicio.
+              </p>
+            }
+          </div>
+
+          <div class="field checkbox-field field--full">
+            <input id="cp-activo" type="checkbox" formControlName="activo" />
+            <label for="cp-activo">Cupón activo (los clientes pueden usarlo dentro de su vigencia)</label>
+          </div>
+        </div>
+
+        <div class="submit-bar">
+          <button type="submit" class="btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Guardando…' : editingId() !== null ? 'Guardar cambios' : 'Crear cupón' }}
+          </button>
+          @if (editingId() !== null) {
+            <button type="button" class="btn-ghost" [disabled]="saving()" (click)="cancelEdit()">
+              Cancelar edición
+            </button>
+          }
+
+          <!-- Resultado del guardado: a la altura de los botones, alineado a la derecha -->
+          <div class="submit-feedback" aria-live="polite">
+            @if (feedbackMessage()) {
+              <p role="status" class="alert alert--success">✓ {{ feedbackMessage() }}</p>
+            }
+            @if (saveError()) {
+              <p role="alert" class="alert alert--error">
+                <span role="img" aria-label="Error">⚠️</span> {{ saveError() }}
+              </p>
+            }
+          </div>
+        </div>
+      </form>
+    </article>
+
+    <!-- Listado -->
+    <article class="workshop-card">
+      <div class="card-header-row">
+        <h2 class="card-title">Listado de cupones</h2>
+        @if (listMessage()) {
+          <p role="status" aria-live="polite" class="list-status">✓ {{ listMessage() }}</p>
+        }
+      </div>
+
+      @if (loading()) {
+        <p class="state-msg" aria-busy="true">Cargando cupones…</p>
+      } @else if (coupons().length === 0) {
+        <p class="state-msg">Aún no hay cupones registrados.</p>
+      } @else {
+        <div tabindex="0" role="region" aria-labelledby="coupons-table-caption" class="table-wrapper">
+          <table class="data-table">
+            <caption id="coupons-table-caption" class="visually-hidden">
+              Cupones con tipo, vigencia, usos y estado
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Tipo y valor</th>
+                <th scope="col">Vigencia</th>
+                <th scope="col">Usos</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of coupons(); track c.id) {
+                <tr [class.row-editing]="editingId() === c.id">
+                  <th scope="row" class="cell-code">{{ c.codigo }}</th>
+                  <td>
+                    @if (c.tipo === 'PORCENTAJE') {
+                      {{ c.valor }} %
+                    } @else {
+                      {{ c.valor | currency: 'COP' : '$' : '1.0-0' }}
+                    }
+                    <span class="cell-sub">{{ c.tipo === 'PORCENTAJE' ? 'Porcentaje' : 'Valor fijo' }}</span>
+                  </td>
+                  <td class="cell-dates">
+                    {{ c.valido_desde | date: 'dd/MM/yyyy HH:mm' }}
+                    <span class="cell-sub">hasta {{ c.valido_hasta | date: 'dd/MM/yyyy HH:mm' }}</span>
+                  </td>
+                  <td class="cell-num">{{ c.usos_actuales }} / {{ c.usos_maximos }}</td>
+                  <td><span [class]="estadoClass(c.estado)">{{ c.estado }}</span></td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="action-link" (click)="startEdit(c)">Editar</button>
+                      <button
+                        type="button"
+                        [class]="c.activo ? 'action-danger' : 'action-link'"
+                        [disabled]="togglingId() === c.id"
+                        (click)="toggleActivo(c)"
+                      >
+                        {{ togglingId() === c.id ? 'Guardando…' : c.activo ? 'Desactivar' : 'Activar' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </article>
+  </div>
+</section>

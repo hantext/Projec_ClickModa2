@@ -81,6 +81,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'cupones',
+        loadComponent: () =>
+          import('./features/admin/coupons/admin-coupons.component').then(
+            (m) => m.AdminCouponsComponent
+          ),
+      },
+      {
         path: 'ordenes',
         loadComponent: () =>
           import('./features/admin/orders/admin-orders.component').then(
