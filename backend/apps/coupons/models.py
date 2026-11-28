@@ -1,4 +1,3 @@
-from decimal import Decimal
 from django.db import models
 from django.utils import timezone
 
@@ -39,12 +38,4 @@ class Coupon(models.Model):
             return False, "Este cupón alcanzó su límite máximo de usos."
         return True, ""
 
-    def calcular_descuento(self, subtotal: Decimal) -> Decimal:
-        valido, _ = self.es_valido()
-        if not valido or subtotal <= 0:
-            return Decimal("0")
-        if self.tipo == self.DiscountType.PORCENTAJE:
-            descuento = (subtotal * self.valor) / Decimal("100")
-        else:
-            descuento = self.valor
-        return min(descuento.quantize(Decimal("1")), subtotal)
+    # El cálculo del descuento vive en apps.core.taxes.calcular_resumen (fuente única).

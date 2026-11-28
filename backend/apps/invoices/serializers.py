@@ -29,6 +29,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     metodo_pago_label = serializers.CharField(
         source="orden.get_metodo_pago_display", read_only=True
     )
+    cupon_codigo = serializers.CharField(source="orden.cupon_codigo", read_only=True)
 
     class Meta:
         model = Invoice
@@ -49,6 +50,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "adquiriente_correo",
             "adquiriente_consumidor_final",
             "metodo_pago_label",
+            "cupon_codigo",
             "subtotal_bruto",
             "descuento",
             "base_gravable",

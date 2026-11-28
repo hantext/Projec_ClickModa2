@@ -1,12 +1,10 @@
 import uuid
-from decimal import Decimal
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.cart.models import Cart
 from apps.cart.views import get_or_create_active_cart
 from .models import Address, Order, OrderItem
 from .serializers import CheckoutCreateSerializer, OrderSerializer
@@ -56,16 +54,9 @@ class OrderListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        subtotal = sum(
-            (i.variante.producto.precio_base * i.cantidad for i in cart_items),
-            Decimal("0"),
-        )
-        envio = Cart.ENVIO_FIJO
-        impuestos = (subtotal * Cart.IVA_PORCENTAJE).quantize(Decimal("1"))
-        descuento = (
-            cart.cupon.calcular_descuento(subtotal) if cart.cupon else Decimal("0")
-        )
-        total = max(Decimal("0"), subtotal - descuento) + envio
+        # Fuente única de verdad: mismo cálculo que el carrito y la factura
+        resumen = cart.resumen(cart_items)
+        cupon = cart.cupon_vigente()
 
         user = request.user if request.user and request.user.is_authenticated else None
         direccion = Address.objects.create(
@@ -85,12 +76,13 @@ class OrderListCreateView(APIView):
             token_pago=data.get("token_pago", ""),
             # RF-13: stock_descontado se establece en False al crear la orden
             stock_descontado=False,
-            subtotal=subtotal,
-            envio=envio,
-            impuestos=impuestos,
-            descuento=descuento,
-            total=total,
-            cupon_codigo=cart.cupon.codigo if cart.cupon else "",
+            subtotal=resumen.subtotal,
+            envio=resumen.envio,
+            impuestos=resumen.iva,
+            descuento=resumen.descuento,
+            descuento_con_iva=resumen.descuento_con_iva,
+            total=resumen.total,
+            cupon_codigo=cupon.codigo if cupon else "",
             requiere_factura_electronica=data["requiere_factura_electronica"],
             tipo_documento=data.get("tipo_documento", "CC"),
             numero_documento=data.get("numero_documento", ""),
@@ -99,8 +91,8 @@ class OrderListCreateView(APIView):
         )
 
 
-        # Crear OrderItems congelando el precio_unitario y porcentaje_iva al momento de la compra
-        for item in cart_items:
+        # Crear OrderItems congelando precio base, porcentaje_iva y valores fiscales de la línea
+        for item, linea in zip(cart_items, resumen.lineas):
             OrderItem.objects.create(
                 orden=orden,
                 variante=item.variante,
@@ -110,6 +102,10 @@ class OrderListCreateView(APIView):
                 cantidad=item.cantidad,
                 precio_unitario=item.variante.producto.precio_base,
                 porcentaje_iva=item.variante.producto.porcentaje_iva,
+                descuento_linea=linea.descuento_base,
+                base_linea=linea.base,
+                iva_linea=linea.iva,
+                total_linea=linea.total,
             )
 
 

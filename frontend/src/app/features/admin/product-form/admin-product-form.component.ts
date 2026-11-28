@@ -1,3 +1,4 @@
+import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -80,7 +81,7 @@ function noDuplicateVariantsValidator(control: AbstractControl): ValidationError
 
 @Component({
   selector: 'app-admin-product-form',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, CurrencyPipe],
   templateUrl: './admin-product-form.component.html',
   styleUrl: './admin-product-form.component.css',
 })
@@ -118,6 +119,24 @@ export class AdminProductFormComponent implements OnInit, OnDestroy {
     activo: [true],
     variantes: this.fb.array<VariantFormGroup>([], [noDuplicateVariantsValidator]),
   });
+
+  /** Tarifas de IVA ofrecidas en el selector (se agrega la del producto si es otra). */
+  get tarifasIva(): number[] {
+    const base = [19, 5, 0];
+    const actual = Number(this.productForm.controls.porcentaje_iva.value);
+    return Number.isFinite(actual) && !base.includes(actual) ? [...base, actual] : base;
+  }
+
+  /**
+   * Vista previa del precio al cliente: base × (1 + IVA/100), redondeado al peso
+   * (Math.round equivale a ROUND_HALF_UP para valores positivos).
+   * El valor oficial lo calcula el backend (apps.core.taxes.precio_con_iva).
+   */
+  precioCliente(): number {
+    const base = Number(this.productForm.controls.precio_base.value) || 0;
+    const tarifa = Number(this.productForm.controls.porcentaje_iva.value) || 0;
+    return Math.round((base * (100 + tarifa)) / 100);
+  }
 
   get variantesArray(): FormArray<VariantFormGroup> {
     return this.productForm.controls.variantes;

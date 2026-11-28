@@ -565,3 +565,14 @@
   outline: 3px solid #e0457b;
   outline-offset: 2px;
 }
+
+/* Nota informativa (no suma al total) */
+.totals-list > .totals-note {
+  font-size: 0.8rem;
+}
+
+.totals-list > .totals-note dt,
+.totals-list > .totals-note dd {
+  color: #475569;
+  font-weight: 500;
+}

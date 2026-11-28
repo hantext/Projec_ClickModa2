@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Address, Order, OrderItem
 from apps.payments.models import Payment
+from apps.core.taxes import agrupar_por_tarifa
 
 
 class CheckoutCreateSerializer(serializers.Serializer):
@@ -29,6 +30,7 @@ class CheckoutCreateSerializer(serializers.Serializer):
 
 class OrderItemSerializer(serializers.ModelSerializer):
     subtotal = serializers.SerializerMethodField()
+    precio_unitario_con_iva = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderItem
@@ -40,12 +42,20 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "color",
             "cantidad",
             "precio_unitario",
+            "precio_unitario_con_iva",
             "porcentaje_iva",
+            "descuento_linea",
+            "base_linea",
+            "iva_linea",
+            "total_linea",
             "subtotal",
         )
 
     def get_subtotal(self, obj) -> int:
-        return int(obj.subtotal)
+        return int(obj.total_linea)
+
+    def get_precio_unitario_con_iva(self, obj) -> int:
+        return int(obj.precio_unitario_con_iva)
 
 
 class AddressSerializer(serializers.ModelSerializer):
@@ -78,6 +88,7 @@ class OrderSerializer(serializers.ModelSerializer):
     payment = PaymentSummarySerializer(read_only=True)
     factura_id = serializers.SerializerMethodField()
     factura_numero = serializers.SerializerMethodField()
+    iva_por_tarifa = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -91,6 +102,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "envio",
             "impuestos",
             "descuento",
+            "descuento_con_iva",
+            "iva_por_tarifa",
             "total",
             "cupon_codigo",
             "requiere_factura_electronica",
@@ -104,6 +117,15 @@ class OrderSerializer(serializers.ModelSerializer):
             "factura_numero",
             "creado_en",
         )
+
+    def get_iva_por_tarifa(self, obj) -> list[dict]:
+        grupos = agrupar_por_tarifa(
+            (i.porcentaje_iva, i.base_linea, i.iva_linea) for i in obj.items.all()
+        )
+        return [
+            {"tarifa": g["tarifa"], "base": int(g["base"]), "iva": int(g["iva"])}
+            for g in grupos
+        ]
 
     def get_factura_id(self, obj) -> int | None:
         return obj.factura.id if hasattr(obj, "factura") else None

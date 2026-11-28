@@ -46,6 +46,7 @@ export interface AdminProduct {
   categoria_slug: string;
   precio_base: string | number;
   porcentaje_iva: number;
+  precio_con_iva?: number;
   activo: boolean;
   estado_display: AdminProductEstado;
   stock_total: number;

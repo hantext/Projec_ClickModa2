@@ -93,7 +93,7 @@
           </div>
 
           <div class="field">
-            <label for="pf-precio">Precio base (COP) <span aria-hidden="true">*</span></label>
+            <label for="pf-precio">Precio base (sin IVA) <span aria-hidden="true">*</span></label>
             <input
               id="pf-precio"
               name="precio_base"
@@ -103,8 +103,12 @@
               formControlName="precio_base"
               required
               [attr.aria-invalid]="isFieldInvalid('precio_base')"
-              [attr.aria-describedby]="isFieldInvalid('precio_base') ? 'pf-precio-error' : null"
+              [attr.aria-describedby]="isFieldInvalid('precio_base') ? 'pf-precio-error pf-precio-preview' : 'pf-precio-preview'"
             />
+            <p id="pf-precio-preview" class="field-hint" aria-live="polite">
+              Precio al cliente: <strong>{{ precioCliente() | currency: 'COP' : '$' : '1.0-0' }}</strong>
+              (IVA {{ productForm.controls.porcentaje_iva.value }} % incluido)
+            </p>
             @if (isFieldInvalid('precio_base')) {
               <p id="pf-precio-error" class="field-error">
                 <span role="img" aria-label="Error">❌</span> El precio debe ser mayor o igual a 0.
@@ -113,18 +117,19 @@
           </div>
 
           <div class="field">
-            <label for="pf-iva">Porcentaje IVA (%) <span aria-hidden="true">*</span></label>
-            <input
+            <label for="pf-iva">IVA <span aria-hidden="true">*</span></label>
+            <select
               id="pf-iva"
               name="porcentaje_iva"
-              type="number"
-              min="0"
-              max="100"
               formControlName="porcentaje_iva"
               required
               [attr.aria-invalid]="isFieldInvalid('porcentaje_iva')"
               [attr.aria-describedby]="isFieldInvalid('porcentaje_iva') ? 'pf-iva-error' : null"
-            />
+            >
+              @for (tarifa of tarifasIva; track tarifa) {
+                <option [ngValue]="tarifa">{{ tarifa }} %{{ tarifa === 19 ? ' (general)' : '' }}</option>
+              }
+            </select>
             @if (isFieldInvalid('porcentaje_iva')) {
               <p id="pf-iva-error" class="field-error">
                 <span role="img" aria-label="Error">❌</span> El IVA debe estar entre 0 y 100.

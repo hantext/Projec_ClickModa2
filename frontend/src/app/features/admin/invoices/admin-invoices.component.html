@@ -370,31 +370,34 @@
 
         <dl class="detail-box totals-list">
           <div>
-            <dt>Subtotal bruto</dt>
-            <dd>{{ detail.subtotal_bruto | currency: 'COP' : '$' : '1.0-0' }}</dd>
-          </div>
-          @if (detail.descuento > 0) {
-            <div>
-              <dt>Descuento</dt>
-              <dd>-{{ detail.descuento | currency: 'COP' : '$' : '1.0-0' }}</dd>
-            </div>
-          }
-          <div>
-            <dt>Base gravable</dt>
+            <dt>Subtotal</dt>
             <dd>{{ detail.base_gravable | currency: 'COP' : '$' : '1.0-0' }}</dd>
           </div>
-          <div>
-            <dt>IVA discriminado</dt>
-            <dd>{{ detail.iva | currency: 'COP' : '$' : '1.0-0' }}</dd>
-          </div>
+          @for (imp of detail.detalle_impuestos; track imp.tarifa) {
+            <div>
+              <dt>IVA {{ imp.tarifa }} %</dt>
+              <dd>{{ imp.valor | currency: 'COP' : '$' : '1.0-0' }}</dd>
+            </div>
+          } @empty {
+            <div>
+              <dt>IVA</dt>
+              <dd>{{ detail.iva | currency: 'COP' : '$' : '1.0-0' }}</dd>
+            </div>
+          }
           <div>
             <dt>Envío</dt>
             <dd>{{ detail.envio | currency: 'COP' : '$' : '1.0-0' }}</dd>
           </div>
           <div class="totals-grand">
-            <dt>Total factura</dt>
+            <dt>Total</dt>
             <dd>{{ detail.total | currency: 'COP' : '$' : '1.0-0' }}</dd>
           </div>
+          @if (detail.descuento > 0) {
+            <div class="totals-note">
+              <dt>Incluye descuento {{ detail.cupon_codigo }} sobre la base</dt>
+              <dd>-{{ detail.descuento | currency: 'COP' : '$' : '1.0-0' }}</dd>
+            </div>
+          }
         </dl>
       </div>
     </section>

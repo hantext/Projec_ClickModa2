@@ -7,6 +7,8 @@ from django.db.models.functions import Coalesce
 from django.utils.text import slugify
 from rest_framework import serializers
 
+from apps.core.taxes import precio_con_iva
+
 from .models import Category, Product, ProductImage, ProductVariant
 from .serializers import ProductImageSerializer, ProductVariantSerializer
 
@@ -155,6 +157,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
     estado_display = serializers.SerializerMethodField()
     stock_total = serializers.SerializerMethodField()
     tallas_disponibles = serializers.SerializerMethodField()
+    precio_con_iva = serializers.SerializerMethodField()
     variantes = AdminProductVariantInputSerializer(many=True, required=False)
     imagenes = AdminProductImageInputSerializer(many=True, required=False)
 
@@ -169,6 +172,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
             "categoria_slug",
             "precio_base",
             "porcentaje_iva",
+            "precio_con_iva",
             "activo",
             "estado_display",
             "stock_total",
@@ -183,6 +187,9 @@ class AdminProductSerializer(serializers.ModelSerializer):
         if hasattr(obj, "stock_total"):
             return obj.stock_total
         return sum(v.stock for v in obj.variantes.all())
+
+    def get_precio_con_iva(self, obj) -> int:
+        return int(precio_con_iva(obj.precio_base, obj.porcentaje_iva))
 
     def get_estado_display(self, obj) -> str:
         if not obj.activo:

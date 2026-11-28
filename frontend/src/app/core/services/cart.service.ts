@@ -11,12 +11,27 @@ export interface CartItem {
   talla: string;
   color: string;
   color_hex: string;
+  /** Precio base (sin IVA). */
   precio_unitario: number;
+  porcentaje_iva: number;
+  /** Precio unitario que ve el cliente (con IVA). */
+  precio_unitario_con_iva: number;
   cantidad: number;
   stock_disponible: number;
   imagen_url: string;
+  base_linea: number;
+  iva_linea: number;
+  /** Total de la línea con IVA. */
+  total_linea: number;
+  /** Alias de total_linea. */
   subtotal: number;
   sin_stock: boolean;
+}
+
+export interface IvaPorTarifa {
+  tarifa: number;
+  base: number;
+  iva: number;
 }
 
 export interface Cart {
@@ -26,7 +41,10 @@ export interface Cart {
   subtotal: number;
   envio: number;
   iva: number;
+  iva_por_tarifa: IvaPorTarifa[];
   descuento: number;
+  /** Ahorro real del cliente, IVA incluido. */
+  descuento_con_iva: number;
   total: number;
   cupon_codigo: string | null;
   alertas_stock: string[];
@@ -41,7 +59,9 @@ const EMPTY_CART: Cart = {
   subtotal: 0,
   envio: 0,
   iva: 0,
+  iva_por_tarifa: [],
   descuento: 0,
+  descuento_con_iva: 0,
   total: 0,
   cupon_codigo: null,
   alertas_stock: [],

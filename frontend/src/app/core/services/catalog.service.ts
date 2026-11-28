@@ -36,6 +36,8 @@ export interface Product {
   categoria_slug: string;
   precio_base: string | number;
   porcentaje_iva: number;
+  /** Precio que ve el cliente (precio base + IVA). */
+  precio_con_iva: number;
   activo: boolean;
   creado_en: string;
   tallas_disponibles: SizeOption[];

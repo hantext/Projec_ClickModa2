@@ -110,9 +110,11 @@
               <tr>
                 <th scope="col" class="py-2.5 px-3">Descripción</th>
                 <th scope="col" class="py-2.5 px-3 text-center">Cant.</th>
-                <th scope="col" class="py-2.5 px-3 text-right">Valor unit.</th>
+                <th scope="col" class="py-2.5 px-3 text-right">Unit. sin IVA</th>
+                <th scope="col" class="py-2.5 px-3 text-right">Base</th>
+                <th scope="col" class="py-2.5 px-3 text-right">% IVA</th>
                 <th scope="col" class="py-2.5 px-3 text-right">IVA</th>
-                <th scope="col" class="py-2.5 px-3 text-right">Total</th>
+                <th scope="col" class="py-2.5 px-3 text-right">Total línea</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
@@ -123,7 +125,13 @@
                   <td class="py-3 px-3 text-right">
                     {{ line.valor_unitario_sin_iva | currency: 'COP' : '$' : '1.0-0' }}
                   </td>
+                  <td class="py-3 px-3 text-right">
+                    {{ line.base_linea | currency: 'COP' : '$' : '1.0-0' }}
+                  </td>
                   <td class="py-3 px-3 text-right">{{ line.porcentaje_iva }}%</td>
+                  <td class="py-3 px-3 text-right">
+                    {{ line.iva_linea | currency: 'COP' : '$' : '1.0-0' }}
+                  </td>
                   <td class="py-3 px-3 text-right font-semibold text-cm-black">
                     {{ line.total_linea | currency: 'COP' : '$' : '1.0-0' }}
                   </td>
@@ -142,16 +150,19 @@
                 {{ inv.base_gravable | currency: 'COP' : '$' : '1.0-0' }}
               </dd>
             </div>
-            <div class="flex items-center justify-between">
-              <dt class="text-gray-600">IVA 19%</dt>
-              <dd class="font-medium text-cm-black">
-                {{ inv.iva | currency: 'COP' : '$' : '1.0-0' }}
-              </dd>
-            </div>
-            @if (inv.descuento > 0) {
-              <div class="flex items-center justify-between text-cm-blue">
-                <dt>Descuento</dt>
-                <dd>-{{ inv.descuento | currency: 'COP' : '$' : '1.0-0' }}</dd>
+            @for (imp of inv.detalle_impuestos; track imp.tarifa) {
+              <div class="flex items-center justify-between">
+                <dt class="text-gray-600">IVA {{ imp.tarifa }} %</dt>
+                <dd class="font-medium text-cm-black">
+                  {{ imp.valor | currency: 'COP' : '$' : '1.0-0' }}
+                </dd>
+              </div>
+            } @empty {
+              <div class="flex items-center justify-between">
+                <dt class="text-gray-600">IVA</dt>
+                <dd class="font-medium text-cm-black">
+                  {{ inv.iva | currency: 'COP' : '$' : '1.0-0' }}
+                </dd>
               </div>
             }
             <div class="flex items-center justify-between">
@@ -164,6 +175,12 @@
               <dt>Total</dt>
               <dd>{{ inv.total | currency: 'COP' : '$' : '1.0-0' }}</dd>
             </div>
+            @if (inv.descuento > 0) {
+              <div class="flex items-center justify-between text-xs text-gray-600">
+                <dt>Incluye descuento {{ inv.cupon_codigo }} sobre la base</dt>
+                <dd>-{{ inv.descuento | currency: 'COP' : '$' : '1.0-0' }}</dd>
+              </div>
+            }
           </dl>
         </div>
 

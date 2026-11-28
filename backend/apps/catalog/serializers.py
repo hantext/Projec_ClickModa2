@@ -1,4 +1,6 @@
 from rest_framework import serializers
+
+from apps.core.taxes import precio_con_iva
 from .models import Category, Product, ProductImage, ProductVariant
 
 
@@ -36,6 +38,7 @@ class ProductSerializer(serializers.ModelSerializer):
     imagenes = ProductImageSerializer(many=True, read_only=True)
     tallas_disponibles = serializers.SerializerMethodField()
     stock_total = serializers.SerializerMethodField()
+    precio_con_iva = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -48,6 +51,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "categoria_slug",
             "precio_base",
             "porcentaje_iva",
+            "precio_con_iva",
             "activo",
             "creado_en",
             "tallas_disponibles",
@@ -55,6 +59,9 @@ class ProductSerializer(serializers.ModelSerializer):
             "variantes",
             "imagenes",
         )
+
+    def get_precio_con_iva(self, obj) -> int:
+        return int(precio_con_iva(obj.precio_base, obj.porcentaje_iva))
 
     def get_tallas_disponibles(self, obj):
         orden_tallas = ["XS", "S", "M", "L", "XL"]

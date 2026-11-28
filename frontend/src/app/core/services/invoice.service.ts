@@ -9,9 +9,19 @@ export interface InvoiceLine {
   cantidad: number;
   valor_unitario_sin_iva: number;
   porcentaje_iva: number;
+  base_bruta?: number;
+  descuento_linea?: number;
   base_linea: number;
   iva_linea: number;
   total_linea: number;
+}
+
+export interface InvoiceTax {
+  codigo: string;
+  nombre: string;
+  tarifa: number;
+  base_gravable: number;
+  valor: number;
 }
 
 export interface InvoiceResolution {
@@ -43,6 +53,7 @@ export interface InvoiceDetail {
   adquiriente_correo: string;
   adquiriente_consumidor_final: boolean;
   metodo_pago_label: string;
+  cupon_codigo: string;
   subtotal_bruto: number;
   descuento: number;
   base_gravable: number;
@@ -50,6 +61,7 @@ export interface InvoiceDetail {
   envio: number;
   total: number;
   detalle_lineas: InvoiceLine[];
+  detalle_impuestos: InvoiceTax[];
   cufe: string;
   qr_data: string;
   firma_digital: string;

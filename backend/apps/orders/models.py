@@ -63,10 +63,16 @@ class Order(models.Model):
     # Controla de forma idempotente si el stock de las variantes ya fue descontado
     stock_descontado = models.BooleanField(default=False)
 
+    # Regla "precio base + IVA" (apps.core.taxes):
+    #   subtotal = Σ base_linea (neta de descuento), impuestos = Σ iva_linea,
+    #   total = subtotal + impuestos + envio.
     subtotal = models.DecimalField(max_digits=12, decimal_places=0)
     envio = models.DecimalField(max_digits=12, decimal_places=0, default=12000)
     impuestos = models.DecimalField(max_digits=12, decimal_places=0)
+    # Descuento nominal del cupón (sobre la base si es %, con IVA si es valor fijo)
     descuento = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    # Ahorro real con IVA para el cliente: Σ total_linea sin cupón − Σ total_linea con cupón
+    descuento_con_iva = models.DecimalField(max_digits=12, decimal_places=0, default=0)
     total = models.DecimalField(max_digits=12, decimal_places=0)
     cupon_codigo = models.CharField(max_length=40, blank=True, default="")
 
@@ -94,10 +100,26 @@ class OrderItem(models.Model):
     talla = models.CharField(max_length=5)
     color = models.CharField(max_length=50)
     cantidad = models.PositiveIntegerField()
-    # Regla sección 5: guardar precio unitario e IVA vigentes al momento de la compra
+    # Regla sección 5: guardar precio unitario BASE (sin IVA) e IVA vigentes al momento de la compra
     precio_unitario = models.DecimalField(max_digits=12, decimal_places=0)
     porcentaje_iva = models.PositiveSmallIntegerField(default=19)
+    # Valores fiscales congelados de la línea (apps.core.taxes.calcular_resumen)
+    descuento_linea = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    base_linea = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    iva_linea = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+    total_linea = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+
+    @property
+    def precio_unitario_con_iva(self):
+        from apps.core.taxes import precio_con_iva
+
+        return precio_con_iva(self.precio_unitario, self.porcentaje_iva)
+
+    @property
+    def base_bruta(self):
+        return self.precio_unitario * self.cantidad
 
     @property
     def subtotal(self):
-        return self.precio_unitario * self.cantidad
+        """Total de la línea con IVA (alias de total_linea)."""
+        return self.total_linea

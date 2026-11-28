@@ -127,7 +127,7 @@
               <th scope="col">Miniatura</th>
               <th scope="col">Producto</th>
               <th scope="col">Categoría</th>
-              <th scope="col">Precio (COP)</th>
+              <th scope="col">Precio base / al cliente</th>
               <th scope="col">Stock</th>
               <th scope="col">Estado</th>
               <th scope="col">Acciones</th>
@@ -157,7 +157,12 @@
                   <span class="product-meta">{{ product.variantes.length }} variantes</span>
                 </th>
                 <td>{{ product.categoria_nombre }}</td>
-                <td class="cell-num">{{ product.precio_base | currency: 'COP' : '$' : '1.0-0' }}</td>
+                <td class="cell-num">
+                  {{ product.precio_base | currency: 'COP' : '$' : '1.0-0' }}
+                  @if (product.precio_con_iva !== undefined) {
+                    <br /><small>{{ product.precio_con_iva | currency: 'COP' : '$' : '1.0-0' }} con IVA</small>
+                  }
+                </td>
                 <td class="cell-num">{{ product.stock_total }}</td>
                 <td>
                   <span class="badge" [class]="getStatusClass(product.estado_display)">

@@ -1,6 +1,6 @@
 import hashlib
 from datetime import timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from xml.sax.saxutils import escape
 
 from django.conf import settings
@@ -8,6 +8,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.taxes import agrupar_por_tarifa
 from apps.orders.models import Order
 from .models import Invoice, NumberingResolution
 
@@ -40,15 +41,29 @@ def obtener_resolucion_activa_bloqueada() -> NumberingResolution:
     )
 
 
+def _dos_decimales(valor) -> Decimal:
+    """Los valores ya vienen redondeados al peso; solo se expresan con 2 decimales (UBL)."""
+    return Decimal(valor).quantize(Decimal("0.01"))
+
+
 def _generar_xml_ubl(invoice_data: dict) -> str:
     """Genera un documento XML simulado siguiendo la estructura UBL 2.1 de la DIAN."""
     lineas_xml = []
     for idx, linea in enumerate(invoice_data["lineas"], start=1):
+        descuento_xml = ""
+        if linea.get("descuento_linea", 0) > 0:
+            descuento_xml = f"""
+    <cac:AllowanceCharge>
+      <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+      <cbc:AllowanceChargeReason>Descuento cupon</cbc:AllowanceChargeReason>
+      <cbc:Amount currencyID="COP">{linea['descuento_linea']:.2f}</cbc:Amount>
+      <cbc:BaseAmount currencyID="COP">{linea['base_bruta']:.2f}</cbc:BaseAmount>
+    </cac:AllowanceCharge>"""
         lineas_xml.append(
             f"""  <cac:InvoiceLine>
     <cbc:ID>{idx}</cbc:ID>
     <cbc:InvoicedQuantity unitCode="EA">{linea['cantidad']}</cbc:InvoicedQuantity>
-    <cbc:LineExtensionAmount currencyID="COP">{linea['base_linea']:.2f}</cbc:LineExtensionAmount>
+    <cbc:LineExtensionAmount currencyID="COP">{linea['base_linea']:.2f}</cbc:LineExtensionAmount>{descuento_xml}
     <cac:TaxTotal>
       <cbc:TaxAmount currencyID="COP">{linea['iva_linea']:.2f}</cbc:TaxAmount>
       <cac:TaxSubtotal>
@@ -64,6 +79,18 @@ def _generar_xml_ubl(invoice_data: dict) -> str:
     <cac:Price><cbc:PriceAmount currencyID="COP">{linea['valor_unitario_sin_iva']:.2f}</cbc:PriceAmount></cac:Price>
   </cac:InvoiceLine>"""
         )
+
+    subtotales_xml = [
+        f"""    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="COP">{imp['base_gravable']:.2f}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="COP">{imp['valor']:.2f}</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:Percent>{imp['tarifa']:.2f}</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>01</cbc:ID><cbc:Name>IVA</cbc:Name></cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>"""
+        for imp in invoice_data["impuestos"]
+    ]
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -106,11 +133,13 @@ def _generar_xml_ubl(invoice_data: dict) -> str:
   </cac:AccountingCustomerParty>
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="COP">{invoice_data['iva']:.2f}</cbc:TaxAmount>
+{chr(10).join(subtotales_xml)}
   </cac:TaxTotal>
   <cac:LegalMonetaryTotal>
     <cbc:LineExtensionAmount currencyID="COP">{invoice_data['base_gravable']:.2f}</cbc:LineExtensionAmount>
     <cbc:TaxExclusiveAmount currencyID="COP">{invoice_data['base_gravable']:.2f}</cbc:TaxExclusiveAmount>
-    <cbc:TaxInclusiveAmount currencyID="COP">{invoice_data['total']:.2f}</cbc:TaxInclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="COP">{invoice_data['base_gravable'] + invoice_data['iva']:.2f}</cbc:TaxInclusiveAmount>
+    <cbc:ChargeTotalAmount currencyID="COP">{invoice_data['envio']:.2f}</cbc:ChargeTotalAmount>
     <cbc:PayableAmount currencyID="COP">{invoice_data['total']:.2f}</cbc:PayableAmount>
   </cac:LegalMonetaryTotal>
 {chr(10).join(lineas_xml)}
@@ -159,47 +188,44 @@ def emitir_factura_para_orden(orden: Order) -> Invoice:
     )
     adquiriente_correo = orden.correo_factura or (orden.user.email if orden.user else "")
 
-    # Discriminación de totales e impuestos congruente con Order
-    subtotal_bruto = Decimal(orden.subtotal).quantize(Decimal("0.01"))
-    descuento = Decimal(orden.descuento).quantize(Decimal("0.01"))
-    iva = Decimal(orden.impuestos).quantize(Decimal("0.01"))
-    envio = Decimal(orden.envio).quantize(Decimal("0.01"))
-    total = Decimal(orden.total).quantize(Decimal("0.01"))
-    base_gravable = max(Decimal("0.00"), subtotal_bruto - descuento - iva).quantize(
-        Decimal("0.01")
-    )
-
+    # Totales e impuestos tomados de las líneas congeladas de la orden
+    # (calculadas con apps.core.taxes.calcular_resumen): el resumen es la suma de las líneas.
+    items = list(orden.items.all())
     detalle_lineas = []
-    for item in orden.items.all():
-        iva_pct = Decimal(item.porcentaje_iva)
-        factor_iva = Decimal("1") + (iva_pct / Decimal("100"))
-        valor_unit_sin_iva = (Decimal(item.precio_unitario) / factor_iva).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        total_linea = Decimal(item.subtotal).quantize(Decimal("0.01"))
-        base_linea = (valor_unit_sin_iva * item.cantidad).quantize(Decimal("0.01"))
-        iva_linea = (total_linea - base_linea).quantize(Decimal("0.01"))
-
+    for item in items:
         detalle_lineas.append(
             {
                 "descripcion": f"{item.nombre_producto} ({item.talla} · {item.color})",
                 "cantidad": item.cantidad,
-                "valor_unitario_sin_iva": float(valor_unit_sin_iva),
+                "valor_unitario_sin_iva": float(item.precio_unitario),
                 "porcentaje_iva": int(item.porcentaje_iva),
-                "base_linea": float(base_linea),
-                "iva_linea": float(iva_linea),
-                "total_linea": float(total_linea),
+                "base_bruta": float(item.base_bruta),
+                "descuento_linea": float(item.descuento_linea),
+                "base_linea": float(item.base_linea),
+                "iva_linea": float(item.iva_linea),
+                "total_linea": float(item.total_linea),
             }
         )
+
+    subtotal_bruto = _dos_decimales(sum((i.base_bruta for i in items), Decimal("0")))
+    base_gravable = _dos_decimales(sum((i.base_linea for i in items), Decimal("0")))
+    iva = _dos_decimales(sum((i.iva_linea for i in items), Decimal("0")))
+    envio = _dos_decimales(orden.envio)
+    total = base_gravable + iva + envio
+    # Descuento de la factura: el nominal del cupón (sobre la base si es porcentual)
+    descuento = _dos_decimales(orden.descuento)
 
     detalle_impuestos = [
         {
             "codigo": "01",
             "nombre": "IVA",
-            "tarifa": 19,
-            "base_gravable": float(base_gravable),
-            "valor": float(iva),
+            "tarifa": g["tarifa"],
+            "base_gravable": float(g["base"]),
+            "valor": float(g["iva"]),
         }
+        for g in agrupar_por_tarifa(
+            (i.porcentaje_iva, i.base_linea, i.iva_linea) for i in items
+        )
     ]
 
     # Cálculo de CUFE simulado (SHA-384 = 96 caracteres hexadecimales)
@@ -239,8 +265,10 @@ def emitir_factura_para_orden(orden: Order) -> Invoice:
             "adquiriente_documento": adquiriente_doc,
             "base_gravable": base_gravable,
             "iva": iva,
+            "envio": envio,
             "total": total,
             "lineas": detalle_lineas,
+            "impuestos": detalle_impuestos,
         }
     )
 
@@ -299,6 +327,20 @@ def _limpiar_texto_pdf(texto: str) -> str:
     return texto_ascii.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
+def resumen_factura_texto(invoice: Invoice) -> list[str]:
+    """Resumen de 4 filas (Subtotal, IVA por tarifa, Envío, Total) + nota de descuento."""
+    filas = [f"Subtotal: ${invoice.base_gravable:,.0f} COP"]
+    impuestos = invoice.detalle_impuestos or [{"tarifa": 19, "valor": float(invoice.iva)}]
+    for imp in impuestos:
+        filas.append(f"IVA {imp['tarifa']} %: ${imp['valor']:,.0f} COP")
+    filas.append(f"Envio: ${invoice.envio:,.0f} COP")
+    filas.append(f"TOTAL: ${invoice.total:,.0f} COP")
+    if invoice.descuento > 0:
+        codigo = invoice.orden.cupon_codigo or "cupon"
+        filas.append(f"(Incluye descuento {codigo} sobre la base: -${invoice.descuento:,.0f} COP)")
+    return filas
+
+
 def generar_pdf_muestra(invoice: Invoice) -> bytes:
     """Genera un archivo PDF 1.4 válido de muestra en Python puro (sin dependencias externas)."""
     fecha_fmt = timezone.localtime(invoice.fecha_emision).strftime("%d/%m/%Y %H:%M")
@@ -316,17 +358,15 @@ def generar_pdf_muestra(invoice: Invoice) -> bytes:
 
     for item in invoice.detalle_lineas:
         lineas_texto.append(
-            f" * {item['descripcion']} x{item['cantidad']} | Unit sin IVA: ${item['valor_unitario_sin_iva']:,.0f} | IVA {item['porcentaje_iva']}% | Total: ${item['total_linea']:,.0f}"
+            f" * {item['descripcion']} x{item['cantidad']} | Unit sin IVA: ${item['valor_unitario_sin_iva']:,.0f}"
+            f" | Base: ${item.get('base_linea', 0):,.0f} | IVA {item['porcentaje_iva']}%: ${item.get('iva_linea', 0):,.0f}"
+            f" | Total: ${item['total_linea']:,.0f}"
         )
 
+    lineas_texto.append("--------------------------------------------------------------------------")
+    lineas_texto.extend(resumen_factura_texto(invoice))
     lineas_texto.extend(
         [
-            "--------------------------------------------------------------------------",
-            f"Base gravable (Subtotal sin IVA): ${invoice.base_gravable:,.0f} COP",
-            f"IVA (19%):                        ${invoice.iva:,.0f} COP",
-            f"Descuento:                       -${invoice.descuento:,.0f} COP",
-            f"Envio:                            ${invoice.envio:,.0f} COP",
-            f"TOTAL FACTURA:                    ${invoice.total:,.0f} COP",
             "--------------------------------------------------------------------------",
             f"Resolucion DIAN: {invoice.resolucion.numero_resolucion} ({invoice.prefijo}-{invoice.resolucion.rango_desde:06d} a {invoice.prefijo}-{invoice.resolucion.rango_hasta:06d})",
             f"CUFE (1/2): {invoice.cufe[:48]}",
@@ -383,11 +423,8 @@ def reenviar_factura_por_correo(invoice: Invoice, correo_destino: str | None = N
             f"Estimado(a) {invoice.adquiriente_nombre},\n\n"
             f"Adjuntamos los datos de tu Factura Electrónica de Venta {invoice.numero}:\n"
             f"- Fecha de emisión: {timezone.localtime(invoice.fecha_emision).strftime('%d/%m/%Y %H:%M')}\n"
-            f"- Base gravable: ${invoice.base_gravable:,.0f} COP\n"
-            f"- IVA (19%): ${invoice.iva:,.0f} COP\n"
-            f"- Envío: ${invoice.envio:,.0f} COP\n"
-            f"- Total: ${invoice.total:,.0f} COP\n"
-            f"- CUFE: {invoice.cufe}\n"
+            + "".join(f"- {linea}\n" for linea in resumen_factura_texto(invoice))
+            + f"- CUFE: {invoice.cufe}\n"
             f"- Estado DIAN: {invoice.estado_respuesta}\n\n"
             f"Gracias por comprar en ClickModa."
         ),

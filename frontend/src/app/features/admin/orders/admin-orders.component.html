@@ -266,11 +266,12 @@
                     {{ item.talla }} · {{ item.color }} · Cant. {{ item.cantidad }}
                   </span>
                   <span class="item-meta">
-                    Unit. {{ item.precio_unitario | currency: 'COP' : '$' : '1.0-0' }} · IVA {{ item.porcentaje_iva }}%
+                    Unit. sin IVA {{ item.precio_unitario | currency: 'COP' : '$' : '1.0-0' }} · IVA {{ item.porcentaje_iva }}%
+                    · Base {{ item.base_linea | currency: 'COP' : '$' : '1.0-0' }} · IVA {{ item.iva_linea | currency: 'COP' : '$' : '1.0-0' }}
                   </span>
                 </div>
                 <strong class="cell-num">
-                  {{ item.subtotal | currency: 'COP' : '$' : '1.0-0' }}
+                  {{ item.total_linea | currency: 'COP' : '$' : '1.0-0' }}
                 </strong>
               </li>
             }
@@ -281,24 +282,31 @@
               <dt>Subtotal</dt>
               <dd>{{ order.subtotal | currency: 'COP' : '$' : '1.0-0' }}</dd>
             </div>
+            @for (grupo of order.iva_por_tarifa; track grupo.tarifa) {
+              <div>
+                <dt>IVA {{ grupo.tarifa }} %</dt>
+                <dd>{{ grupo.iva | currency: 'COP' : '$' : '1.0-0' }}</dd>
+              </div>
+            } @empty {
+              <div>
+                <dt>IVA</dt>
+                <dd>{{ order.impuestos | currency: 'COP' : '$' : '1.0-0' }}</dd>
+              </div>
+            }
             <div>
               <dt>Envío</dt>
               <dd>{{ order.envio | currency: 'COP' : '$' : '1.0-0' }}</dd>
             </div>
-            <div>
-              <dt>Impuestos (IVA)</dt>
-              <dd>{{ order.impuestos | currency: 'COP' : '$' : '1.0-0' }}</dd>
-            </div>
-            @if (order.descuento > 0) {
-              <div>
-                <dt>Descuento {{ order.cupon_codigo ? '(' + order.cupon_codigo + ')' : '' }}</dt>
-                <dd>-{{ order.descuento | currency: 'COP' : '$' : '1.0-0' }}</dd>
-              </div>
-            }
             <div class="total-row">
               <dt>Total</dt>
               <dd>{{ order.total | currency: 'COP' : '$' : '1.0-0' }}</dd>
             </div>
+            @if (order.descuento > 0) {
+              <div>
+                <dt>Incluye descuento {{ order.cupon_codigo }} (ahorro con IVA)</dt>
+                <dd>-{{ order.descuento_con_iva | currency: 'COP' : '$' : '1.0-0' }}</dd>
+              </div>
+            }
           </dl>
         </div>
       </aside>

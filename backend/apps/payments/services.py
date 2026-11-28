@@ -4,6 +4,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.cart.models import Cart
 from apps.catalog.models import ProductVariant
+from apps.core.taxes import agrupar_por_tarifa
 from apps.coupons.models import Coupon
 from apps.invoices.services import emitir_factura_para_orden
 from apps.orders.models import Order
@@ -120,8 +121,19 @@ def procesar_confirmacion_pago(
         destinatario = orden.correo_factura or (orden.user.email if orden.user else "")
         if destinatario:
             lineas = "\n".join(
-                f"  - {i.nombre_producto} ({i.talla} · {i.color}) x{i.cantidad}: ${int(i.subtotal):,}"
+                f"  - {i.nombre_producto} ({i.talla} · {i.color}) x{i.cantidad}: ${int(i.total_linea):,}"
                 for i in items
+            )
+            grupos = agrupar_por_tarifa(
+                (i.porcentaje_iva, i.base_linea, i.iva_linea) for i in items
+            )
+            filas_iva = "".join(
+                f"IVA {g['tarifa']} %: ${int(g['iva']):,} COP\n" for g in grupos
+            )
+            nota_descuento = (
+                f"Ahorraste con el cupón {orden.cupon_codigo}: -${int(orden.descuento_con_iva):,} COP (IVA incluido)\n"
+                if orden.descuento_con_iva > 0
+                else ""
             )
             send_mail(
                 subject=f"ClickModa - Confirmación de tu Pedido #{orden.id}",
@@ -130,10 +142,11 @@ def procesar_confirmacion_pago(
                     f"¡Tu pago con referencia {payment.referencia} ha sido APROBADO!\n\n"
                     f"Resumen de tu pedido #{orden.id}:\n{lineas}\n\n"
                     f"Subtotal: ${int(orden.subtotal):,} COP\n"
-                    f"Envío: ${int(orden.envio):,} COP\n"
-                    f"IVA (19%): ${int(orden.impuestos):,} COP\n"
-                    f"Descuento: -${int(orden.descuento):,} COP\n"
-                    f"Total pagado: ${int(orden.total):,} COP\n\n"
+                    + filas_iva
+                    + f"Envío: ${int(orden.envio):,} COP\n"
+                    f"Total pagado: ${int(orden.total):,} COP\n"
+                    + nota_descuento
+                    + "\n"
                     f"Dirección de entrega: {orden.direccion_envio.direccion}, {orden.direccion_envio.ciudad}.\n"
                     f"Gracias por comprar en ClickModa."
                 ),

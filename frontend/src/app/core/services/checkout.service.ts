@@ -27,8 +27,15 @@ export interface OrderItemResponse {
   talla: string;
   color: string;
   cantidad: number;
+  /** Precio base congelado (sin IVA). */
   precio_unitario: number;
+  precio_unitario_con_iva: number;
   porcentaje_iva: number;
+  descuento_linea: number;
+  base_linea: number;
+  iva_linea: number;
+  total_linea: number;
+  /** Alias de total_linea. */
   subtotal: number;
 }
 
@@ -57,6 +64,8 @@ export interface OrderResponse {
   envio: number;
   impuestos: number;
   descuento: number;
+  descuento_con_iva: number;
+  iva_por_tarifa: { tarifa: number; base: number; iva: number }[];
   total: number;
   cupon_codigo: string;
   requiere_factura_electronica: boolean;
